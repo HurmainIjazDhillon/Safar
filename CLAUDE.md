@@ -1,10 +1,11 @@
 # Safar Assistant
 
-An AI enquiry assistant for Abid Air (group flight tickets and Umrah packages). Customers type or speak in Urdu,
+An AI enquiry assistant for Abid Air International (group flight tickets and Umrah packages). The users are
+travel agents with an Abid Air portal account. They type or speak in Urdu,
 Roman Urdu or English, and the assistant answers from Abid Air's live inventory API. Phase 1 is **strictly
 read-only**: it answers questions and never books, holds or changes anything.
 
-Full requirements: [docs/PRD.md](docs/PRD.md). API reference: `Abid-Air-Partner-API-v1.pdf`.
+Full requirements: [docs/PRD.md](docs/PRD.md). Every service, model and library: [docs/STACK.md](docs/STACK.md). API reference: `Abid-Air-Partner-API-v1.pdf`.
 
 **Keep this file current.** After any change that alters what works, what is broken or what comes next, update
 "Status" and "Next steps" below in the same commit.
@@ -16,8 +17,13 @@ Working, checked against the live API and a real Groq key:
 - Text chat in English, Roman Urdu and Urdu script, with the answer in the customer's own script
 - Flight and package search by origin, destination, departure dates, price and package length
 - Ticket cards under each answer, with a Details panel loaded straight from the API (no model involved)
-- Read-aloud replies (Listen button; automatic after a spoken question)
+- Read-aloud replies (Listen button; automatic after a spoken question), streamed, with up to three tries
+- Nearest-hotel search: distance from the Haram is read from the Makkah hotel name and shown on each card
+- Mic stops by itself after 1.5 s of silence and shows the voice level; Whisper gets a vocabulary hint
 - Abid Air colour scheme (white, navy, their blue)
+- Replies point to booking with: "Create a booking from your account or contact the sales team on your
+  WhatsApp group with Abid Air International" (in the user's language). Replies never give a phone number.
+- `faq.md` answers how to book, what prices mean, what a package includes, hotel distance and baggage
 
 Built but not properly tested:
 
@@ -27,18 +33,21 @@ Built but not properly tested:
 Known limits:
 
 - Groq free tier allows about 8,000 tokens a minute, roughly three questions. Too tight for real customers.
-- Voices come from the free Edge service: slow (about 9 s to start), sometimes fails, the Pakistani Urdu
-  voices return no audio, and Roman Urdu is read by an Indian-English voice.
+- Voices come from the free Edge service. With retries, 8 of 8 test requests played and audio started in
+  2 to 3 s, but the stream is sometimes slower than real time, so playback can pause. The Pakistani Urdu
+  voices return no audio, and Roman Urdu is read by an Indian-English voice. A paid voice is the real fix.
 - Mic language is fixed to Urdu, so spoken English transcribes badly.
-- `faq.md` is a placeholder. Until the owner fills it in, general questions (visa time, refunds) get weak answers.
+- `faq.md` only holds facts taken from the API guide and live data. Visa, payment, refund, date-change and
+  discount questions get "I don't have that information, ask the sales team on your WhatsApp group" until
+  the owner supplies real answers.
+- The header still has a "Call the office" button (from `OWNER_PHONE`), although replies no longer mention calling.
 - Each package's `visa` field says price 550 PKR, which looks wrong. The page hides it, but the model can
   still quote it. Ask Abid Air what it means.
-- No filter for hotel distance; it only appears inside hotel names, e.g. "(550-M)".
 
 ## Next steps
 
 1. Test the mic with real Urdu and Punjabi-accented voices in Chrome.
-2. Get the owner's FAQ answers into `faq.md`.
+2. Get the owner's answers on visa, payment, refunds and date changes into `faq.md`.
 3. Run 30 to 50 real customer questions through `cli.py` and fix what fails (PRD target: 90% correct).
 4. Make it embeddable on the agency's site (an iframe of this page is the smallest route) and deploy to
    Railway or Render.
@@ -89,6 +98,9 @@ cp .env.example .env    # then fill in the keys
 - **A full page, not a script-tag widget**, for now.
 
 ## Design
+
+All sizes are in rem and the base font grows with the window (16px to 20px), so change sizes in rem, not px.
+The start screen shows the cheapest live flight and package beside the headline (`featured` from `/info`).
 
 Follow Abid Air's scheme: white cards on cool grey, navy text, `--accent` blue for buttons, `--brand` blue for
 route lines. Flat colours only: no gradients, glows or emoji. Urdu script uses Noto Nastaliq Urdu with
