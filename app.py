@@ -1,11 +1,14 @@
 """HTTP API and chat page. Run: .venv/bin/uvicorn app:app --port 8000"""
+import asyncio
 import os
+import re
 import time
 from typing import Literal
 
+import edge_tts
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 import agent
@@ -93,3 +96,25 @@ async def transcribe(request: Request):
     if r.status_code != 200:
         raise HTTPException(502, "Could not understand the recording. Please try again or type.")
     return {"text": r.json().get("text", "")}
+
+
+class SpeakIn(BaseModel):
+    text: str = Field(min_length=1, max_length=1500)
+
+
+@app.post("/speak")
+async def speak(body: SpeakIn, request: Request):
+    limit(request, 10)
+    # shortcut: free Edge voices. The Pakistani Urdu voices (ur-PK-*) return no audio for most sentences, so Urdu
+    # script uses the Indian Urdu voice, and Roman Urdu is read by an Indian-English voice and sounds accented.
+    # Move to a paid voice (Azure Speech) for real customers.
+    voice = "ur-IN-GulNeural" if re.search("[\u0600-\u06FF]", body.text) else "en-IN-NeerjaNeural"
+
+    async def synth():
+        return [c["data"] async for c in edge_tts.Communicate(body.text, voice).stream() if c["type"] == "audio"]
+
+    try:
+        chunks = await asyncio.wait_for(synth(), 20)  # the service sometimes hangs instead of failing
+    except Exception:
+        raise HTTPException(502, "Could not read the reply aloud.")
+    return Response(b"".join(chunks), media_type="audio/mpeg")

@@ -6,13 +6,13 @@
 <title>Safar · Abid Air enquiries</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&family=Noto+Nastaliq+Urdu&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&family=Noto+Nastaliq+Urdu&display=swap" rel="stylesheet">
 <style>
   :root {
-    --page: #f7f4ee; --card: #fdfbf7; --raised: #efe9df;
-    --text: #1f1b16; --text-2: #5e554a; --muted: #7b7266;
-    --line: rgba(31, 27, 22, .1); --accent: #1d5e45; --negative: #b3261e;
-    --sans: "Instrument Sans", system-ui, sans-serif;
+    --page: #f5f7fa; --card: #ffffff; --raised: #eaf1f8;
+    --text: #0f172a; --text-2: #475569; --muted: #64748b;
+    --line: rgba(15, 23, 42, .1); --accent: #0f6fd1; --brand: #1a9cf0; --negative: #b3261e;
+    --sans: "Plus Jakarta Sans", system-ui, sans-serif;
     --mono: "IBM Plex Mono", ui-monospace, monospace;
     --ease: cubic-bezier(.22, 1, .36, 1);
   }
@@ -51,11 +51,16 @@
   .chips button:hover { background: var(--raised); }
   .chips .ur { font-size: 15px; line-height: 2; }
 
-  .msg { animation: rise 320ms var(--ease) both; }
+  .msg { animation: rise 320ms var(--ease) both; scroll-margin-top: 24px; }
   .msg > p { white-space: pre-wrap; overflow-wrap: anywhere; }
   .msg.user { align-self: flex-end; max-width: 80%; padding: 8px 16px; border-radius: 14px; background: var(--raised); }
   .msg.wait > p { color: var(--muted); animation: breathe 1.4s ease-in-out infinite; }
   .msg.error > p { color: var(--negative); }
+  .listen { display: inline-flex; align-items: center; gap: 8px; height: 32px; margin-top: 8px; padding-inline: 12px;
+            border-radius: 8px; border: 1px solid var(--line); font-size: 13px; font-weight: 500; color: var(--text-2);
+            transition: background-color 150ms var(--ease); }
+  .listen:hover { background: var(--raised); }
+  .listen svg { width: 16px; height: 16px; }
   .meta { margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 16px; }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
   @keyframes breathe { 50% { opacity: .45; } }
@@ -65,12 +70,12 @@
             box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
   .ticket > div { padding: 16px 20px; }
   .route { display: flex; align-items: center; gap: 8px; font: 500 20px/28px var(--mono); }
-  .route i { flex: 1; height: 0; border-top: 1.5px solid var(--accent); position: relative; min-width: 16px; }
+  .route i { flex: 1; height: 0; border-top: 1.5px solid var(--brand); position: relative; min-width: 16px; }
   .route i::before, .route i::after { content: ""; position: absolute; top: -4px; width: 6px; height: 6px;
-                                      border-radius: 50%; background: var(--accent); }
+                                      border-radius: 50%; background: var(--brand); }
   .route i::before { inset-inline-start: 0; } .route i::after { inset-inline-end: 0; }
   .facts { margin-top: 8px; color: var(--text-2); font-size: 14px; line-height: 20px; }
-  .stub { display: flex; align-items: flex-end; gap: 12px; border-top: 1px dashed rgba(31, 27, 22, .22); }
+  .stub { display: flex; align-items: flex-end; gap: 12px; border-top: 1px dashed rgba(15, 23, 42, .22); }
   .price { font: 500 20px/24px var(--mono); font-variant-numeric: tabular-nums; }
   .price small { display: block; font: 400 12px/16px var(--sans); color: var(--muted); }
   .seats { margin-inline-start: auto; color: var(--text-2); font-size: 13px; line-height: 16px; text-align: end; }
@@ -100,7 +105,7 @@
   form button:active { transform: scale(.97); }
   form button:disabled { opacity: .4; cursor: default; }
   #send { background: var(--accent); color: #fff; }
-  #send:hover { background: #174c38; }
+  #send:hover { background: #0c5cb0; }
   #mic .stop, form[data-mic="rec"] #mic .idle { display: none; }
   form[data-mic="rec"] #mic .stop { display: block; }
   form[data-mic="rec"] #mic { background: var(--negative); color: #fff; }
@@ -222,7 +227,28 @@ async function toggle(card, it, more) {
   card.append(box);
 }
 
-async function ask(text) {
+let playing;
+function listen(text) {
+  const b = el('button', 'listen');
+  b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg><span>Listen</span>';
+  const label = b.lastChild;
+  b.onclick = async () => {
+    const was = playing;
+    if (was) { was.pause(); was.label.textContent = 'Listen'; playing = null; if (was.label === label) return; }
+    label.textContent = 'Loading';
+    try {
+      const r = await fetch('speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text.slice(0, 1500) }) });
+      if (!r.ok) throw 0;
+      const a = playing = new Audio(URL.createObjectURL(await r.blob()));
+      a.label = label; a.onended = () => { label.textContent = 'Listen'; playing = null; };
+      label.textContent = 'Stop';
+      await a.play();
+    } catch { label.textContent = 'Listen'; playing = null; note.textContent = 'Could not play the reply'; }
+  };
+  return b;
+}
+
+async function ask(text, spoken) {
   text = text.trim();
   if (busy || !text) return;
   busy = true; $('#send').disabled = true; note.textContent = '';
@@ -235,7 +261,9 @@ async function ask(text) {
     const d = await r.json();
     if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Something went wrong. Please try again');
     wait.remove();
-    const m = say('assistant', d.reply);
+    const m = say('assistant', d.reply), speaker = listen(d.reply);
+    m.append(el('div', '', '')); m.lastChild.append(speaker);
+    if (spoken) speaker.click();  // a spoken question gets a spoken answer
     if (d.lookups.length) m.append(el('div', 'meta mono', d.lookups.map(describe).join('  /  ')));
     if (d.items.length) { const grid = el('div', 'cards'); d.items.forEach(it => grid.append(ticket(it))); m.append(grid); }
     m.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -267,7 +295,7 @@ mic.onclick = async () => {
       const d = await r.json();
       if (!r.ok) throw new Error(d.detail);
       note.textContent = d.text.trim() ? '' : 'Could not hear anything. Please try again';
-      ask(d.text);
+      ask(d.text, true);
     } catch (e) { note.textContent = e.message || 'Could not understand the recording. Please try again or type'; }
     mic.disabled = false;
   };

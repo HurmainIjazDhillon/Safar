@@ -71,5 +71,6 @@ body = client.post("/chat", json={"messages": [{"role": "user", "content": "hi"}
 assert "0300-0000000" in body["reply"] and body["items"] == [] and body["memo"] == ""
 assert client.get("/item/not-an-id").json() == {"error": "invalid id"}
 assert client.post("/transcribe", content=b"").status_code == 413
+assert client.post("/speak", json={"text": ""}).status_code == 422
 assert client.get("/info").json() == {"phone": "0300-0000000", "counts": {"flights": 2, "packages": 1}}
 print("all checks passed")
