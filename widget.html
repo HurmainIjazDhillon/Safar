@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Safar · Abid Air enquiries</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&family=Noto+Nastaliq+Urdu&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --page: #f7f4ee; --card: #fdfbf7; --raised: #efe9df;
+    --text: #1f1b16; --text-2: #5e554a; --muted: #7b7266;
+    --line: rgba(31, 27, 22, .1); --accent: #1d5e45; --negative: #b3261e;
+    --sans: "Instrument Sans", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+    --ease: cubic-bezier(.22, 1, .36, 1);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; background: var(--page); color: var(--text);
+         font: 400 15px/22px var(--sans); -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5;
+        stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .ur { font-family: "Noto Nastaliq Urdu", serif; font-size: 17px; line-height: 2.2; letter-spacing: 0; }
+
+  header { display: flex; align-items: center; gap: 12px; height: 56px; padding-inline: 24px;
+           border-bottom: 1px solid var(--line); flex: none; }
+  .brand { font-size: 17px; font-weight: 600; }
+  .brand + span { color: var(--muted); font-size: 14px; }
+  #status { margin-inline-start: auto; color: var(--muted); font-size: 12px; }
+  #call { display: none; align-items: center; gap: 8px; height: 36px; padding-inline: 12px; border-radius: 8px;
+          border: 1px solid var(--line); background: var(--card); color: var(--text); text-decoration: none;
+          font-size: 14px; font-weight: 500; transition: background-color 150ms var(--ease); }
+  #call:hover { background: var(--raised); }
+  #call svg { color: var(--muted); }
+
+  main { flex: 1; overflow-y: auto; }
+  .col { width: 100%; max-width: 808px; margin-inline: auto; padding-inline: 24px; }
+  #log { display: flex; flex-direction: column; gap: 24px; padding-block: 32px; min-height: 100%; }
+
+  #empty { margin-block: auto; padding-block: 24px; }
+  #empty h1 { font-size: 32px; line-height: 1.15; font-weight: 500; letter-spacing: -.01em; max-width: 16em; }
+  #empty p { margin-top: 12px; color: var(--text-2); max-width: 34em; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+  .chips button { min-height: 40px; padding: 4px 16px; border-radius: 10px; border: 1px solid var(--line);
+                  background: var(--card); text-align: start; transition: background-color 150ms var(--ease); }
+  .chips button:hover { background: var(--raised); }
+  .chips .ur { font-size: 15px; line-height: 2; }
+
+  .msg { animation: rise 320ms var(--ease) both; }
+  .msg > p { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.user { align-self: flex-end; max-width: 80%; padding: 8px 16px; border-radius: 14px; background: var(--raised); }
+  .msg.wait > p { color: var(--muted); animation: breathe 1.4s ease-in-out infinite; }
+  .msg.error > p { color: var(--negative); }
+  .meta { margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 16px; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes breathe { 50% { opacity: .45; } }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; margin-top: 16px; align-items: start; }
+  .ticket { background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
+  .ticket > div { padding: 16px 20px; }
+  .route { display: flex; align-items: center; gap: 8px; font: 500 20px/28px var(--mono); }
+  .route i { flex: 1; height: 0; border-top: 1.5px solid var(--accent); position: relative; min-width: 16px; }
+  .route i::before, .route i::after { content: ""; position: absolute; top: -4px; width: 6px; height: 6px;
+                                      border-radius: 50%; background: var(--accent); }
+  .route i::before { inset-inline-start: 0; } .route i::after { inset-inline-end: 0; }
+  .facts { margin-top: 8px; color: var(--text-2); font-size: 14px; line-height: 20px; }
+  .stub { display: flex; align-items: flex-end; gap: 12px; border-top: 1px dashed rgba(31, 27, 22, .22); }
+  .price { font: 500 20px/24px var(--mono); font-variant-numeric: tabular-nums; }
+  .price small { display: block; font: 400 12px/16px var(--sans); color: var(--muted); }
+  .seats { margin-inline-start: auto; color: var(--text-2); font-size: 13px; line-height: 16px; text-align: end; }
+  .more { height: 32px; padding-inline: 12px; border-radius: 8px; border: 1px solid var(--line); font-size: 13px;
+          font-weight: 500; transition: background-color 150ms var(--ease); }
+  .more:hover { background: var(--raised); }
+  .detail { border-top: 1px solid var(--line); font-size: 13px; line-height: 20px; }
+  .detail h3 { font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 4px; }
+  .detail h3:not(:first-child) { margin-top: 16px; }
+  .detail dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; }
+  .detail dd { text-align: end; }
+  .detail ul { padding: 0; }
+  .detail li { list-style: none; color: var(--text-2); }
+  .detail li b { font-weight: 500; color: var(--text); }
+
+  footer { flex: none; padding-block: 8px 20px; }
+  #note { min-height: 20px; margin-bottom: 4px; color: var(--muted); font-size: 13px; line-height: 20px; }
+  form { display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 14px; background: var(--card);
+         border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
+  form:focus-within { border-color: var(--accent); }
+  #q { flex: 1; min-width: 0; height: 40px; padding-inline: 12px; border: 0; background: none; outline: 0;
+       font: inherit; color: inherit; }
+  #q::placeholder { color: var(--muted); }
+  form button { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; color: var(--text-2);
+                transition: background-color 150ms var(--ease), transform 150ms var(--ease); }
+  form button:hover { background: var(--raised); }
+  form button:active { transform: scale(.97); }
+  form button:disabled { opacity: .4; cursor: default; }
+  #send { background: var(--accent); color: #fff; }
+  #send:hover { background: #174c38; }
+  #mic .stop, form[data-mic="rec"] #mic .idle { display: none; }
+  form[data-mic="rec"] #mic .stop { display: block; }
+  form[data-mic="rec"] #mic { background: var(--negative); color: #fff; }
+
+  @media (max-width: 640px) {
+    header, .col { padding-inline: 16px; }
+    #status, .brand + span { display: none; }
+    #call { margin-inline-start: auto; }
+    #empty h1 { font-size: 26px; }
+    .cards { grid-template-columns: 1fr; }
+    .msg.user { max-width: 90%; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">Safar</span><span>Abid Air enquiries</span>
+  <span id="status" class="mono"></span>
+  <a id="call"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>Call the office</a>
+</header>
+
+<main>
+  <div id="log" class="col" aria-live="polite">
+    <section id="empty">
+      <h1>Ask about group flights and Umrah packages</h1>
+      <p>Type or speak in Urdu, Roman Urdu or English. Prices, dates and seats come straight from Abid Air's live inventory. Bookings are confirmed by the office</p>
+      <div class="chips">
+        <button>Multan se Jeddah ka ticket kitne ka hai</button>
+        <button>Lahore se 21 din ka Umrah package</button>
+        <button class="ur" dir="rtl">لاہور سے جدہ کی ٹکٹ ہے؟</button>
+        <button>Umrah packages under PKR 300,000</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="col">
+    <div id="note" role="status"></div>
+    <form id="composer" data-mic="idle">
+      <input id="q" dir="auto" autocomplete="off" maxlength="500" placeholder="Ask about a flight or package" aria-label="Your question">
+      <button type="button" id="mic" aria-label="Speak your question">
+        <svg class="idle" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>
+        <svg class="stop" viewBox="0 0 24 24"><rect width="12" height="12" x="6" y="6" rx="2" fill="currentColor"/></svg>
+      </button>
+      <button id="send" aria-label="Send"><svg viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button>
+    </form>
+  </div>
+</footer>
+
+<script>
+const $ = s => document.querySelector(s);
+const log = $('#log'), form = $('#composer'), input = $('#q'), note = $('#note'), mic = $('#mic');
+const history = [];
+let busy = false;
+
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const isUrdu = t => /[؀-ۿ]/.test(t);
+const pkr = n => 'PKR ' + Number(n).toLocaleString('en-PK');
+const day = iso => iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : 'Date on request';
+const title = t => t.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+const seats = n => n + (n === 1 ? ' seat left' : ' seats left');
+
+function say(role, text) {
+  const m = el('div', 'msg ' + role), p = el('p', isUrdu(text) ? 'ur' : '', text);
+  p.dir = 'auto'; m.append(p); log.append(m);
+  m.scrollIntoView({ block: 'end' });
+  return m;
+}
+
+function describe({ tool, args = {} }) {
+  if (tool === 'get_details') return 'Checked live details';
+  const bits = [tool === 'search_flights' ? 'Searched flights' : 'Searched Umrah packages'];
+  if (args.origin || args.destination) bits.push((args.origin || 'any') + ' → ' + (args.destination || 'any'));
+  if (args.date_from || args.date_to) bits.push((args.date_from || '…') + ' to ' + (args.date_to || '…'));
+  if (args.min_days || args.max_days) bits.push((args.min_days || args.max_days) + ' days');
+  if (args.max_price) bits.push('up to ' + pkr(args.max_price));
+  return bits.join(' · ');
+}
+
+function ticket(it) {
+  const card = el('article', 'ticket'), top = el('div'), route = el('div', 'route'), stub = el('div', 'stub');
+  it.sector.split('-').forEach((code, i) => { if (i) route.append(el('i')); route.append(el('span', '', code)); });
+  const isPackage = it.kind === 'package';
+  const from = isPackage ? Math.min(...Object.values(it.prices)) : it.fares.adult;
+  top.append(route, el('p', 'facts', isPackage
+    ? `${it.days}-day Umrah package · departs ${day(it.depart)}`
+    : `${title(it.airline || 'Group ticket')} · departs ${day(it.depart)}`));
+  const price = el('div', 'price', pkr(from));
+  price.append(el('small', '', isPackage ? 'per person, from' : 'per adult'));
+  const more = el('button', 'more', 'Details');
+  more.setAttribute('aria-expanded', 'false');
+  more.onclick = () => toggle(card, it, more);
+  stub.append(price, el('div', 'seats', seats(it.seats)), more);
+  card.append(top, stub);
+  return card;
+}
+
+async function toggle(card, it, more) {
+  const open = card.querySelector('.detail');
+  if (open) { open.remove(); more.textContent = 'Details'; more.setAttribute('aria-expanded', 'false'); return; }
+  more.disabled = true;
+  const box = el('div', 'detail');
+  try {
+    const r = await fetch('item/' + it.id), d = await r.json();
+    if (!r.ok || d.error) throw new Error(d.error ? 'This option is no longer available' : d.detail);
+    const list = (title, rows) => { if (!rows.length) return; const ul = el('ul'); rows.forEach(x => ul.append(x)); box.append(el('h3', '', title), ul); };
+    const prices = (title, pairs) => { const dl = el('dl'); pairs.filter(p => p[1]).forEach(([k, v]) => dl.append(el('dt', '', k), el('dd', 'mono', pkr(v)))); box.append(el('h3', '', title), dl); };
+    if (d.packageTotals) { const t = d.packageTotals; prices('Price per person', [['Shared room', t.shared], ['Quad room', t.quad], ['Triple room', t.triple], ['Double room', t.double], ['Child with bed', t.childWithBed], ['Child without bed', t.childWithoutBed], ['Infant', t.infant]]); }
+    else prices('Fares', [['Adult', d.fares.adult], ['Child', d.fares.child], ['Infant', d.fares.infant]]);
+    list('Flights', (d.flights || []).map(f => { const li = el('li'); li.append(el('b', 'mono', `${f.flightNo} ${f.sectorFrom} → ${f.sectorTo}`), ` · ${day(f.depDate)}, ${f.depTime} to ${f.arrTime}` + (f.baggage ? ` · baggage ${f.baggage} kg` : '')); return li; }));
+    list('Hotels', (d.hotels || []).map(h => { const li = el('li'); li.append(el('b', '', h.name), ` · ${h.location.city}, ${h.nights} nights from ${day(h.checkIn)}`); return li; }));
+    list('Transport', (d.transports || []).map(t => el('li', 'mono', `${t.transportType} · ${t.route}`)));
+    box.append(el('h3', '', 'Availability right now'), el('p', '', seats(d.availableSeats)));
+    more.textContent = 'Hide details'; more.setAttribute('aria-expanded', 'true');
+  } catch (e) { box.append(el('p', '', e.message || 'Could not load the details')); }
+  more.disabled = false;
+  card.append(box);
+}
+
+async function ask(text) {
+  text = text.trim();
+  if (busy || !text) return;
+  busy = true; $('#send').disabled = true; note.textContent = '';
+  $('#empty')?.remove();
+  say('user', text);
+  history.push({ role: 'user', content: text });
+  const wait = say('assistant wait', 'Checking live inventory');
+  try {
+    const r = await fetch('chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history.slice(-10) }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Something went wrong. Please try again');
+    wait.remove();
+    const m = say('assistant', d.reply);
+    if (d.lookups.length) m.append(el('div', 'meta mono', d.lookups.map(describe).join('  /  ')));
+    if (d.items.length) { const grid = el('div', 'cards'); d.items.forEach(it => grid.append(ticket(it))); m.append(grid); }
+    m.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    history.push({ role: 'assistant', content: (d.reply + '\n' + d.memo).slice(0, 4000) });
+  } catch (e) {
+    wait.remove(); history.pop();
+    say('assistant error', e.message === 'Failed to fetch' ? 'Could not reach the assistant. Check your connection and try again' : e.message);
+  }
+  busy = false; $('#send').disabled = false; input.focus();
+}
+
+form.onsubmit = e => { e.preventDefault(); const t = input.value; input.value = ''; ask(t); };
+document.querySelectorAll('.chips button').forEach(b => b.onclick = () => ask(b.textContent));
+
+let rec, chunks, timer;
+mic.onclick = async () => {
+  if (rec?.state === 'recording') return rec.stop();
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch { note.textContent = 'Microphone access is blocked. Allow it in the browser, or type your question'; return; }
+  rec = new MediaRecorder(stream); chunks = [];
+  rec.ondataavailable = e => chunks.push(e.data);
+  rec.onstop = async () => {
+    clearTimeout(timer); stream.getTracks().forEach(t => t.stop());
+    form.dataset.mic = 'idle'; mic.disabled = true; note.textContent = 'Writing out what you said';
+    try {
+      const blob = new Blob(chunks, { type: rec.mimeType });
+      const r = await fetch('transcribe', { method: 'POST', headers: { 'Content-Type': blob.type || 'audio/webm' }, body: blob });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail);
+      note.textContent = d.text.trim() ? '' : 'Could not hear anything. Please try again';
+      ask(d.text);
+    } catch (e) { note.textContent = e.message || 'Could not understand the recording. Please try again or type'; }
+    mic.disabled = false;
+  };
+  rec.start(); form.dataset.mic = 'rec';
+  note.textContent = 'Listening. Press the red button when you finish';
+  timer = setTimeout(() => rec.stop(), 30000);
+};
+
+fetch('info').then(r => r.json()).then(d => {
+  if (d.counts) $('#status').textContent = `Live · ${d.counts.flights} flight groups · ${d.counts.packages} packages`;
+  if (d.phone) { const a = $('#call'); a.href = 'tel:' + d.phone.replace(/[^+\d]/g, ''); a.style.display = 'flex'; }
+}).catch(() => {});
+</script>
+</body>
+</html>
