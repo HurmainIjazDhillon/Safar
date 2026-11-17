@@ -58,6 +58,22 @@ def _legs(item):
             for f in item.get("flights") or []]
 
 
+def _airline(item):
+    """Flight groups carry the airline directly; packages only on their flights."""
+    return item.get("airline") or ((item.get("flights") or [{}])[0].get("airline") or "")
+
+
+def airlines():
+    return sorted({_airline(x) for path in ("group-ticketing", "umrah-packages") for x in fetch_all(path)} - {""})
+
+
+def _same_airline(asked, actual):
+    squash = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
+    asked, actual = squash(asked), squash(actual)
+    # an empty "asked" (e.g. a name left in Urdu script) must match nothing, not everything
+    return bool(asked and actual) and (asked in actual or actual in asked)
+
+
 def _wanted(sector, depart, origin, destination, date_from, date_to):
     stops = sector.upper().split("-")
     if origin and stops[0] != origin.upper():
@@ -79,10 +95,12 @@ def _page(rows, price, sort_by):
             "hotel_distance": lambda r: (r.get("makkah_hotel_m") or 10**6, price(r))}
     # sort_by comes from the model, so anything unknown falls back to cheapest first
     rows.sort(key=keys.get(str(sort_by).removesuffix("_desc"), keys["price"]), reverse=str(sort_by).endswith("_desc"))
-    return {"sorted_by": sort_by, "total_matches": len(rows), "showing": rows[:SHOW]}
+    # each row remembers how it was ranked, so its card can show the matching price and label
+    return {"sorted_by": sort_by, "total_matches": len(rows), "showing": [{**r, "sort": sort_by} for r in rows[:SHOW]]}
 
 
-def search_flights(origin=None, destination=None, date_from=None, date_to=None, max_price=None, sort_by="price"):
+def search_flights(origin=None, destination=None, date_from=None, date_to=None, max_price=None, airline=None,
+                   sort_by="price"):
     """Group tickets. origin/destination are IATA codes; dates are YYYY-MM-DD departure bounds."""
     rows = [
         {"kind": "flight", "id": g["id"], "sector": g["sector"], "airline": g.get("airline"), "type": g.get("type"),
@@ -90,6 +108,7 @@ def search_flights(origin=None, destination=None, date_from=None, date_to=None, 
         for g in fetch_all("group-ticketing")
         if _wanted(g.get("sector", ""), _depart(g), origin, destination, date_from, date_to)
         and not (max_price and g["fares"]["adult"] > max_price)
+        and not (airline and not _same_airline(airline, _airline(g)))
     ]
     return _page(rows, lambda r: r["fares"]["adult"], sort_by)
 
@@ -106,13 +125,13 @@ def _makkah_m(p):
 
 
 def search_packages(origin=None, date_from=None, date_to=None, max_price=None, min_days=None, max_days=None,
-                    max_hotel_distance_m=None, sort_by="price"):
+                    max_hotel_distance_m=None, airline=None, sort_by="price"):
     """Umrah packages. max_price is compared with the cheapest per-person room price.
 
     """
     rows = [
         {"kind": "package", "id": p["id"], "sector": p["name"], "days": p["days"], "seats": p["availableSeats"],
-         "depart": _depart(p), "prices": _rooms(p), "makkah_hotel_m": _makkah_m(p),
+         "depart": _depart(p), "prices": _rooms(p), "makkah_hotel_m": _makkah_m(p), "airline": _airline(p),
          "hotels": [f'{h["location"]["city"]}: {h["name"]}, {h["nights"]} nights' for h in p.get("hotels") or []]}
         for p in fetch_all("umrah-packages")
         if _rooms(p) and _wanted(p.get("name", ""), _depart(p), origin, None, date_from, date_to)
@@ -120,10 +139,15 @@ def search_packages(origin=None, date_from=None, date_to=None, max_price=None, m
         and not (min_days and p["days"] < min_days)
         and not (max_days and p["days"] > max_days)
         and not (max_hotel_distance_m and (_makkah_m(p) or 10**6) > max_hotel_distance_m)
+        and not (airline and not _same_airline(airline, _airline(p)))
     ]
     # "most expensive" ranks by each package's dearest room; everything else by its cheapest
     room = max if sort_by == "price_desc" else min
     page = _page(rows, lambda r: room(r["prices"].values()), sort_by)
+    if sort_by == "price_desc":
+        for r in page["showing"]:  # so the answer and the card quote the same figure
+            dear = max(r["prices"], key=r["prices"].get)
+            r["dearest_room"] = {"room": dear, "price": r["prices"][dear]}
     if sort_by == "hotel_distance" and rows:
         # spelled out because the model otherwise reports the price and leaves the distance out
         page["nearest_hotel_m"] = page["showing"][0]["makkah_hotel_m"]

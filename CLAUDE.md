@@ -15,8 +15,11 @@ Full requirements: [docs/PRD.md](docs/PRD.md). Every service, model and library:
 Working, checked against the live API and a real Groq key:
 
 - Text chat in English, Roman Urdu and Urdu script, with the answer in the customer's own script
-- Flight and package search by origin, destination, departure dates, price and package length
-- Ticket cards under each answer, with a Details panel loaded straight from the API (no model involved)
+- Flight and package search by origin, destination, departure dates, price, package length and airline,
+  sorted by price, date or Makkah hotel distance in either direction. The live airline list is put into
+  the system prompt so names in any language map to the inventory's spelling
+- Ticket cards under each answer, with a Details panel loaded straight from the API (no model involved).
+  A question that needs two searches (cheapest and most expensive) shows the top cards of each, labelled
 - Read-aloud replies (Listen button; automatic after a spoken question), streamed, with up to three tries
 - Nearest-hotel search: distance from the Haram is read from the Makkah hotel name and shown on each card
 - Mic stops by itself after 1.5 s of silence and shows the voice level; Whisper gets a vocabulary hint
@@ -32,7 +35,11 @@ Built but not properly tested:
 
 Known limits:
 
-- Groq free tier allows about 8,000 tokens a minute, roughly three questions. Too tight for real customers.
+- Groq free tier allows about 8,000 tokens a minute (roughly three questions) and 200,000 a day (roughly 40
+  questions). When the day's allowance is gone, chat returns the fallback message at once. Too tight for
+  real customers.
+- Tool schemas must allow null on every optional field: the model sends null for unused filters and Groq
+  rejects the call otherwise.
 - Voices come from the free Edge service. With retries, 8 of 8 test requests played and audio started in
   2 to 3 s, but the stream is sometimes slower than real time, so playback can pause. The Pakistani Urdu
   voices return no audio, and Roman Urdu is read by an Indian-English voice. A paid voice is the real fix.
@@ -102,6 +109,7 @@ cp .env.example .env    # then fill in the keys
 All sizes are in rem and the base font grows with the window (16px to 20px), so change sizes in rem, not px.
 The start screen shows the cheapest live flight and package beside the headline (`featured` from `/info`).
 
-Follow Abid Air's scheme: white cards on cool grey, navy text, `--accent` blue for buttons, `--brand` blue for
-route lines. Flat colours only: no gradients, glows or emoji. Urdu script uses Noto Nastaliq Urdu with
+The design system is in `design-system/safar-assistant/MASTER.md` (generated with the ui-ux-pro-max skill);
+read the overrides at its top first. Sky blue (`--brand`) for lines, hover and focus, orange (`--cta`) for the
+send button and low-seat warnings only, white cards on a soft drifting sky backdrop. No emoji. Urdu script uses Noto Nastaliq Urdu with
 `dir="auto"` on each message. All colours are variables at the top of `widget.html`.

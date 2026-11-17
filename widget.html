@@ -9,9 +9,11 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&family=Noto+Nastaliq+Urdu&display=swap" rel="stylesheet">
 <style>
   :root {
-    --page: #f5f7fa; --card: #ffffff; --raised: #eaf1f8;
-    --text: #0f172a; --text-2: #475569; --muted: #64748b;
-    --line: rgba(15, 23, 42, .1); --accent: #0f6fd1; --brand: #1a9cf0; --negative: #b3261e;
+    /* design-system/safar-assistant/MASTER.md: sky blue + adventure orange, Aurora UI in light mode */
+    --page: #f0f9ff; --card: #ffffff; --raised: #e0f2fe;
+    --text: #0c4a6e; --text-2: #475569; --muted: #64748b;
+    --line: #bae6fd; --accent: #0284c7; --brand: #0ea5e9; --cta: #ea580c; --on-cta: #0f172a;
+    --warn: #c2410c; --negative: #dc2626;
     --sans: "Plus Jakarta Sans", system-ui, sans-serif;
     --mono: "IBM Plex Mono", ui-monospace, monospace;
     --ease: cubic-bezier(.22, 1, .36, 1);
@@ -21,6 +23,13 @@
   html { height: 100%; font-size: clamp(16px, 9px + .55vw, 20px); }
   body { height: 100%; display: flex; flex-direction: column; background: var(--page); color: var(--text);
          font: 400 1.0625rem/1.75rem var(--sans); -webkit-font-smoothing: antialiased; }
+  /* Aurora backdrop: three soft light pools that drift slowly. Text never sits on a saturated colour. */
+  body::before { content: ""; position: fixed; inset: -20%; z-index: -1; pointer-events: none;
+    background: radial-gradient(40% 35% at 14% 22%, rgba(56, 189, 248, .38), transparent 70%),
+                radial-gradient(34% 30% at 86% 12%, rgba(14, 165, 233, .24), transparent 70%),
+                radial-gradient(42% 36% at 78% 92%, rgba(251, 146, 60, .22), transparent 70%);
+    animation: aurora 12s ease-in-out infinite alternate; }
+  @keyframes aurora { to { transform: translate3d(3%, -2%, 0) scale(1.06); } }
   button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.5;
@@ -29,11 +38,12 @@
   .ur { font-family: "Noto Nastaliq Urdu", serif; font-size: 1.3125rem; line-height: 2.2; letter-spacing: 0; }
 
   header { display: flex; align-items: center; gap: .75rem; height: 4rem; padding-inline: 2rem;
-           border-bottom: 1px solid var(--line); flex: none; background: var(--card); }
+           border-bottom: 1px solid var(--line); flex: none; background: rgba(255, 255, 255, .72);
+           -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
   .brand { font-size: 1.3125rem; font-weight: 600; }
   .brand + span { color: var(--muted); font-size: 1rem; }
   #status { margin-inline-start: auto; color: var(--muted); font-size: .8125rem; }
-  #call { display: none; align-items: center; gap: .5rem; height: 2.5rem; padding-inline: 1rem; border-radius: .625rem;
+  #call { display: none; align-items: center; gap: .5rem; height: 2.75rem; padding-inline: 1rem; border-radius: .625rem;
           border: 1px solid var(--line); background: var(--card); color: var(--text); text-decoration: none;
           font-size: .9375rem; font-weight: 500; transition: background-color 150ms var(--ease); }
   #call:hover { background: var(--raised); }
@@ -51,7 +61,7 @@
   .chips button { min-height: 3rem; padding: .25rem 1.25rem; border-radius: .75rem; border: 1px solid var(--line);
                   background: var(--card); text-align: start; font-size: 1rem; font-weight: 500;
                   transition: background-color 150ms var(--ease), border-color 150ms var(--ease); }
-  .chips button:hover { background: var(--raised); border-color: rgba(15, 111, 209, .35); }
+  .chips button:hover { background: var(--raised); border-color: var(--brand); }
   .chips .ur { font-size: 1.125rem; line-height: 2; font-weight: 400; }
   #live { display: grid; gap: 1rem; }
   #live[hidden] { display: none; }
@@ -63,7 +73,7 @@
               background: var(--raised); }
   .msg.wait > p { color: var(--muted); animation: breathe 1.4s ease-in-out infinite; }
   .msg.error > p { color: var(--negative); }
-  .listen { display: inline-flex; align-items: center; gap: .5rem; height: 2.5rem; margin-top: .75rem; padding-inline: 1rem;
+  .listen { display: inline-flex; align-items: center; gap: .5rem; height: 2.75rem; margin-top: .75rem; padding-inline: 1rem;
             border-radius: .625rem; border: 1px solid var(--line); background: var(--card); font-size: .9375rem;
             font-weight: 500; color: var(--text-2); transition: background-color 150ms var(--ease); }
   .listen:hover { background: var(--raised); }
@@ -74,20 +84,22 @@
 
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: 1rem; margin-top: 1.25rem;
            align-items: start; }
-  .ticket { background: var(--card); border: 1px solid var(--line); border-radius: 1rem;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 8px 24px rgba(15, 23, 42, .04); }
+  .ticket { background: var(--card); border: 1px solid var(--line); border-radius: 1.25rem;
+            box-shadow: 0 1px 2px rgba(12, 74, 110, .06), 0 12px 32px rgba(14, 165, 233, .10); }
   .ticket > div { padding: 1.25rem 1.5rem; }
   .route { display: flex; align-items: center; gap: .625rem; font: 500 1.5rem/2rem var(--mono); }
   .route i { flex: 1; height: 0; border-top: 2px solid var(--brand); position: relative; min-width: 1rem; }
   .route i::before, .route i::after { content: ""; position: absolute; top: -5px; width: 8px; height: 8px;
                                       border-radius: 50%; background: var(--brand); }
   .route i::before { inset-inline-start: 0; } .route i::after { inset-inline-end: 0; }
+  .tag { margin-bottom: .5rem; color: var(--accent); font-size: .875rem; line-height: 1.25rem; font-weight: 600; }
   .facts { margin-top: .625rem; color: var(--text-2); font-size: 1rem; line-height: 1.5rem; }
-  .stub { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem 1rem; border-top: 1px dashed rgba(15, 23, 42, .22); }
+  .stub { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem 1rem; border-top: 1px dashed #7dd3fc; }
   .price { font: 500 1.375rem/1.75rem var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .price small { display: block; margin-top: .125rem; font: 400 .875rem/1.25rem var(--sans); color: var(--muted); }
-  .seats { margin-inline-start: auto; color: var(--text-2); font-size: .9375rem; line-height: 1.25rem; text-align: end; white-space: nowrap; }
-  .more { height: 2.5rem; padding-inline: 1rem; border-radius: .625rem; border: 1px solid var(--line); font-size: .9375rem;
+  .seats { margin-top: .5rem; color: var(--text-2); font-size: .9375rem; line-height: 1.25rem; }
+  .seats.low { color: var(--warn); font-weight: 600; }
+  .more { margin-inline-start: auto; height: 2.75rem; padding-inline: 1rem; border-radius: .625rem; border: 1px solid var(--line); font-size: .9375rem;
           font-weight: 500; transition: background-color 150ms var(--ease); }
   .more:hover { background: var(--raised); }
   .detail { border-top: 1px solid var(--line); font-size: .9375rem; line-height: 1.5rem; }
@@ -102,8 +114,8 @@
   footer { flex: none; padding-block: .5rem 1.5rem; }
   #note { min-height: 1.5rem; margin-bottom: .375rem; color: var(--muted); font-size: .9375rem; line-height: 1.5rem; }
   form { display: flex; align-items: center; gap: .375rem; padding: .5rem; border-radius: 1.125rem; background: var(--card);
-         border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 8px 24px rgba(15, 23, 42, .06); }
-  form:focus-within { border-color: var(--accent); }
+         border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(12, 74, 110, .06), 0 12px 32px rgba(14, 165, 233, .14); }
+  form:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(14, 165, 233, .25); }
   #q { flex: 1; min-width: 0; height: 3rem; padding-inline: 1rem; border: 0; background: none; outline: 0;
        font: inherit; font-size: 1.125rem; color: inherit; }
   #q::placeholder { color: var(--muted); }
@@ -113,12 +125,12 @@
   form button:hover { background: var(--raised); }
   form button:active { transform: scale(.97); }
   form button:disabled { opacity: .4; cursor: default; }
-  #send { background: var(--accent); color: #fff; }
-  #send:hover { background: #0c5cb0; }
+  #send { background: var(--cta); color: var(--on-cta); }
+  #send:hover { background: #f97316; }
   #mic .stop, form[data-mic="rec"] #mic .idle { display: none; }
   form[data-mic="rec"] #mic .stop { display: block; }
   form[data-mic="rec"] #mic { background: var(--negative); color: #fff;
-                              box-shadow: 0 0 0 calc(var(--level, 0) * 10px) rgba(179, 38, 30, .22); }
+                              box-shadow: 0 0 0 calc(var(--level, 0) * 10px) rgba(220, 38, 38, .22); }
 
   @media (max-width: 900px) {
     #empty { grid-template-columns: 1fr; gap: 2.5rem; }
@@ -200,6 +212,7 @@ function describe({ tool, args = {} }) {
   if (args.origin || args.destination) bits.push((args.origin || 'any') + ' → ' + (args.destination || 'any'));
   if (args.date_from || args.date_to) bits.push((args.date_from || '…') + ' to ' + (args.date_to || '…'));
   if (args.min_days || args.max_days) bits.push((args.min_days || args.max_days) + ' days');
+  if (args.airline) bits.push(title(args.airline));
   if (args.max_price) bits.push('up to ' + pkr(args.max_price));
   if (args.max_hotel_distance_m) bits.push('hotel within ' + args.max_hotel_distance_m + ' m');
   const order = { hotel_distance: 'nearest hotel first', price_desc: 'most expensive first', date: 'earliest first', date_desc: 'latest first' }[args.sort_by];
@@ -211,16 +224,21 @@ function ticket(it) {
   const card = el('article', 'ticket'), top = el('div'), route = el('div', 'route'), stub = el('div', 'stub');
   it.sector.split('-').forEach((code, i) => { if (i) route.append(el('i')); route.append(el('span', '', code)); });
   const isPackage = it.kind === 'package';
-  const from = isPackage ? Math.min(...Object.values(it.prices)) : it.fares.adult;
+  const dear = it.dearest_room;  // set when the search ranked packages by their most expensive room
+  const from = dear ? dear.price : isPackage ? Math.min(...Object.values(it.prices)) : it.fares.adult;
+  if (it.label) top.append(el('p', 'tag', it.label));
   top.append(route, el('p', 'facts', isPackage
-    ? `${it.days}-day Umrah package · departs ${day(it.depart)}` + (it.makkah_hotel_m ? ` · Makkah hotel ${it.makkah_hotel_m} m from Haram` : '')
+    ? `${it.days}-day Umrah package` + (it.airline ? ` · ${title(it.airline)}` : '') + ` · departs ${day(it.depart)}` + (it.makkah_hotel_m ? ` · Makkah hotel ${it.makkah_hotel_m} m from Haram` : '')
     : `${title(it.airline || 'Group ticket')} · departs ${day(it.depart)}`));
   const price = el('div', 'price', pkr(from));
-  price.append(el('small', '', isPackage ? 'per person, from' : 'per adult'));
+  price.append(el('small', '', dear ? `per person, ${dear.room} room` : isPackage ? 'per person, from' : 'per adult'));
   const more = el('button', 'more', 'Details');
   more.setAttribute('aria-expanded', 'false');
   more.onclick = () => toggle(card, it, more);
-  stub.append(price, el('div', 'seats', seats(it.seats)), more);
+  // low stock is said in words as well as colour
+  const low = it.seats <= 5;
+  top.append(el('p', 'seats' + (low ? ' low' : ''), (low ? 'Only ' : '') + seats(it.seats)));
+  stub.append(price, more);
   card.append(top, stub);
   return card;
 }

@@ -86,9 +86,12 @@ Limits are counted per IP address in memory and reset when the server restarts.
 - Provider: Groq, `https://api.groq.com/openai/v1/chat/completions`
 - Model: `openai/gpt-oss-120b`, temperature 0, tool calling
 - Tools: `search_flights`, `search_packages`, `get_details`
+- Searches filter by origin, destination, dates, price, package length, airline and Makkah hotel distance,
+  and sort by price, date or hotel distance in either direction
 - Each search returns the 6 best rows plus the total count, to save tokens
-- Free-tier limit: about 8,000 tokens a minute, roughly three questions. On a 429 the server waits and
-  retries up to three times
+- Every optional tool field accepts null, because the model sends null for filters it does not use
+- Free-tier limits: about 8,000 tokens a minute (roughly three questions) and 200,000 a day (roughly 40).
+  On a short 429 the server waits and retries up to three times; on the daily limit it fails at once
 - This Groq account has no Llama models, which is why the PRD's choice was not used
 - Planned for real customers: a paid Groq tier, or Claude or GPT (only `agent.py` changes)
 
@@ -117,7 +120,8 @@ Limits are counted per IP address in memory and reset when the server restarts.
 - `widget.html`: HTML, CSS and JavaScript in one file. No React, no Tailwind, no bundler
 - Icons: inline SVG paths from the Lucide set
 - Urdu: each message uses `dir="auto"`; Urdu script is set in Noto Nastaliq Urdu
-- Colours follow Abid Air's portal and are CSS variables at the top of the file
+- Design system: `design-system/safar-assistant/MASTER.md`, generated with the ui-ux-pro-max skill
+  (sky blue and orange, Aurora backdrop). Colours are CSS variables at the top of the file; sizes are in rem
 - Model text is always inserted as plain text, never as HTML
 
 ## Not in the stack yet

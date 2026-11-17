@@ -35,6 +35,15 @@ assert inventory.search_flights(sort_by="price_desc")["showing"][0]["id"] == GRO
 assert inventory.search_flights(sort_by="date")["showing"][0]["id"] == CHEAP["id"]
 assert inventory.search_flights(sort_by="date_desc")["showing"][0]["id"] == GROUP["id"]
 assert inventory.search_flights(sort_by="nonsense")["showing"][0]["id"] == CHEAP["id"]
+assert inventory.search_flights(airline="saudi airline")["total_matches"] == 2
+assert inventory.search_flights(airline="Saudi")["total_matches"] == 2
+assert inventory.search_flights(airline="FLYNAS")["total_matches"] == 0
+assert inventory.search_flights(airline="سعودی")["total_matches"] == 0  # unmapped script matches nothing
+assert inventory.airlines() == ["SAUDI AIRLINE"]
+# The model sends null for every filter it does not use; that must mean "no filter", not an error.
+nulls = dict(origin=None, date_from=None, date_to=None, max_price=None, airline=None, sort_by=None)
+assert inventory.search_flights(destination=None, **nulls)["total_matches"] == 2
+assert inventory.search_packages(min_days=None, max_days=None, max_hotel_distance_m=None, **nulls)["total_matches"] == 1
 assert inventory.search_flights(date_from="2026-12-01", date_to="2026-12-31")["showing"][0]["id"] == GROUP["id"]
 assert inventory.search_packages(max_price=220000)["showing"][0]["prices"]["shared"] == 220000
 assert inventory.search_packages(max_price=200000)["total_matches"] == 0
@@ -43,6 +52,13 @@ assert inventory.search_packages(origin="MUX")["total_matches"] == 0
 assert inventory.search_packages(sort_by="hotel_distance")["showing"][0]["makkah_hotel_m"] == 550
 assert inventory.search_packages(max_hotel_distance_m=500)["total_matches"] == 0
 assert inventory.get_details("../bookings") == {"error": "invalid id"}
+
+# Two searches in one turn: top rows of each, first of each group labelled, nothing shown twice.
+low, high = inventory.search_flights()["showing"], inventory.search_flights(sort_by="price_desc")["showing"]
+both = agent.cards([low, high])
+assert [(c["id"], c["label"]) for c in both] == [(CHEAP["id"], "Cheapest"), (GROUP["id"], "Most expensive")]
+assert [c["label"] for c in agent.cards([low])] == [None, None]
+assert inventory.search_packages(sort_by="price_desc")["showing"][0]["dearest_room"] == {"room": "double", "price": 285000}
 
 # Agent loop: fake Groq asks for a tool, then answers.
 turns = [
