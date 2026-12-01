@@ -124,15 +124,61 @@ def _makkah_m(p):
     return min(found) if found else None
 
 
+def _pkg_row(p):
+    return {"kind": "package", "id": p["id"], "sector": p["name"], "days": p["days"], "seats": p["availableSeats"],
+            "depart": _depart(p), "prices": _rooms(p), "makkah_hotel_m": _makkah_m(p), "airline": _airline(p),
+            "hotels": [f'{h["location"]["city"]}: {h["name"]}, {h["nights"]} nights' for h in p.get("hotels") or []]}
+
+
+def _trip(p):
+    """Packages with the same route, length and outbound flight are the same trip with different hotels."""
+    f = (p.get("flights") or [{}])[0]
+    return p.get("name"), p.get("days"), f.get("flightNo"), f.get("depDate")
+
+
+def _words(s):
+    s = re.sub(r"\(.*?\)|\bor similar\b", " ", s.lower())
+    return {w for w in re.split(r"[^a-z0-9]+", s) if len(w) > 2 and w not in ("hotel", "the", "and", "similar")}
+
+
+def compare_hotels(package_id, hotel=None):
+    """Swap a package's hotels: the same trip (flights, dates, length) as Abid Air offers it with other hotels.
+
+    Abid Air has no price per hotel, only whole-package prices, so the difference of a swap is the price of
+    the package with the wanted hotel minus the price of this one, room type by room type."""
+    packages = fetch_all("umrah-packages")
+    base = next((p for p in packages if p["id"] == package_id), None)
+    if not base or not _rooms(base):
+        return {"error": "package not found"}
+    mine, want = _rooms(base), _words(hotel or "")
+    options = []
+    for p in packages:
+        if _trip(p) != _trip(base) or not _rooms(p):
+            continue
+        row = _pkg_row(p)
+        row["difference"] = {k: v - mine[k] for k, v in row["prices"].items() if k in mine}
+        row["from_difference"] = min(row["prices"].values()) - min(mine.values())
+        # spelled out so the answer names every hotel that changes, not only the one asked for
+        row["hotel_changes"] = sorted({f'{a["location"]["city"]}: {a["name"]} -> {b["name"]}'
+                                       for a, b in zip(base.get("hotels") or [], p.get("hotels") or []) if a["name"] != b["name"]})
+        # a hotel matches when every meaningful word asked for appears in one of the package's hotel names
+        row["has_hotel"] = bool(want) and any(want <= _words(h["name"]) for h in p.get("hotels") or [])
+        row["label"] = "Your package" if p["id"] == base["id"] else ("With " + hotel.strip()) if row["has_hotel"] else None
+        options.append(row)
+    options.sort(key=lambda r: (r["id"] != base["id"], not r["has_hotel"], min(r["prices"].values())))
+    matches = [r for r in options if r["has_hotel"] and r["id"] != base["id"]]
+    return {"note": "Differences are per person, in PKR, against the customer's package, for the same flights and dates.",
+            "hotel_found": bool(matches) if want else None,
+            "showing": ([options[0]] + matches if matches else options)[:SHOW]}
+
+
 def search_packages(origin=None, date_from=None, date_to=None, max_price=None, min_days=None, max_days=None,
                     max_hotel_distance_m=None, airline=None, sort_by="price"):
     """Umrah packages. max_price is compared with the cheapest per-person room price.
 
     """
     rows = [
-        {"kind": "package", "id": p["id"], "sector": p["name"], "days": p["days"], "seats": p["availableSeats"],
-         "depart": _depart(p), "prices": _rooms(p), "makkah_hotel_m": _makkah_m(p), "airline": _airline(p),
-         "hotels": [f'{h["location"]["city"]}: {h["name"]}, {h["nights"]} nights' for h in p.get("hotels") or []]}
+        _pkg_row(p)
         for p in fetch_all("umrah-packages")
         if _rooms(p) and _wanted(p.get("name", ""), _depart(p), origin, None, date_from, date_to)
         and not (max_price and min(_rooms(p).values()) > max_price)

@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bookings · Safar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&family=Noto+Nastaliq+Urdu&display=swap" rel="stylesheet">
+<style>
+  :root {
+    /* design-system/safar-assistant/MASTER.md: sky blue + adventure orange, Aurora UI in light mode */
+    --page: #f0f9ff; --card: #ffffff; --raised: #e0f2fe;
+    --text: #0c4a6e; --text-2: #475569; --muted: #64748b;
+    --line: #bae6fd; --accent: #0284c7; --brand: #0ea5e9; --cta: #ea580c; --on-cta: #0f172a;
+    --warn: #c2410c; --negative: #dc2626;
+    --sans: "Plus Jakarta Sans", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+    --ease: cubic-bezier(.22, 1, .36, 1);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  /* One dial for size: every measure below is in rem, and the base grows with the window (16px to 20px). */
+  /* The base size follows the window width with no low ceiling, so a very wide or zoomed-out window gets
+     proportionally larger text and a wider column. The fixed 8px part keeps browser zoom working. */
+  html { height: 100%; font-size: clamp(16px, min(8px + .65vw, 1.8vh), 40px); }  /* vh: a short window must not overflow */
+  /* dvh keeps the question box above a phone browser's own toolbar */
+  body { height: 100%; height: 100dvh; display: flex; flex-direction: column; background: var(--page); color: var(--text);
+         font: 400 1.0625rem/1.75rem var(--sans); -webkit-font-smoothing: antialiased; }
+  /* Aurora backdrop: three soft light pools that drift slowly. Text never sits on a saturated colour. */
+  body::before { content: ""; position: fixed; inset: -20%; z-index: -1; pointer-events: none;
+    background: radial-gradient(40% 35% at 14% 22%, rgba(56, 189, 248, .38), transparent 70%),
+                radial-gradient(34% 30% at 86% 12%, rgba(14, 165, 233, .24), transparent 70%),
+                radial-gradient(42% 36% at 78% 92%, rgba(251, 146, 60, .22), transparent 70%);
+    animation: aurora 12s ease-in-out infinite alternate; }
+  @keyframes aurora { to { transform: translate3d(3%, -2%, 0) scale(1.06); } }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.5;
+        stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .ur { font-family: "Noto Nastaliq Urdu", serif; font-size: 1.3125rem; line-height: 2.2; letter-spacing: 0; }
+
+  /* Top bar: brand and page links on the left, live status and the call button on the right.
+     Its contents line up with the page column below. */
+  header { flex: none; border-bottom: 1px solid var(--line); background: rgba(255, 255, 255, .78);
+           -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  .bar { display: flex; align-items: center; gap: .5rem; min-height: 4rem; }
+  .brand { font-size: 1.3125rem; font-weight: 600; color: var(--text); text-decoration: none; }
+  .brand small { margin-inline-start: .5rem; color: var(--muted); font-size: .9375rem; font-weight: 400; }
+  nav { display: flex; gap: .25rem; margin-inline-start: 1rem; }
+  nav a, #call { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding-inline: .875rem;
+                 border-radius: .625rem; color: var(--text-2); text-decoration: none; font-size: .9375rem;
+                 font-weight: 500; white-space: nowrap; transition: background-color 150ms var(--ease); }
+  nav a:hover, #call:hover { background: var(--raised); }
+  nav a[aria-current] { background: var(--raised); color: var(--text); }
+  #status { margin-inline-start: auto; color: var(--muted); font-size: .8125rem; white-space: nowrap;
+            overflow: hidden; text-overflow: ellipsis; }
+  #call { display: none; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  #call svg { color: var(--muted); }
+
+  main { flex: 1; overflow-y: auto; padding-block: 2rem 3rem; }
+  .col { width: 100%; max-width: 68rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 2rem); }
+  h1 { font-size: clamp(1.75rem, 1.3rem + 1.4vw, 2.5rem); line-height: 1.15; font-weight: 500; letter-spacing: -.02em; }
+  .lead { margin-top: .5rem; color: var(--text-2); }
+  .filters { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.5rem; }
+  .filters button { min-height: 2.75rem; padding-inline: 1rem; border-radius: .625rem; border: 1px solid var(--line);
+                    background: var(--card); font-size: .9375rem; font-weight: 500; }
+  .filters button[aria-pressed="true"] { background: var(--raised); border-color: var(--brand); }
+  #list { display: grid; gap: .75rem; margin-top: 1.5rem; }
+  .bk { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem 1.5rem; padding: 1.25rem; background: var(--card);
+        border: 1px solid var(--line); border-radius: 1rem; }
+  .bk h2 { font: 500 1.125rem/1.5rem var(--mono); }
+  .bk dl { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: .25rem 1rem; margin-top: .75rem; font-size: .9375rem; }
+  .bk dt { color: var(--muted); }
+  .bk dd { overflow-wrap: anywhere; }
+  .state { display: inline-block; margin-inline-start: .5rem; padding: .125rem .625rem; border-radius: .5rem; font: 600 .8125rem/1.25rem var(--sans);
+           background: var(--raised); color: var(--accent); vertical-align: middle; }
+  .state.warn { background: #ffedd5; color: var(--warn); }
+  .state.done { background: #dcfce7; color: #166534; }
+  .side { display: grid; gap: .5rem; justify-items: end; align-content: start; }
+  .side img { width: 9rem; height: 12rem; object-fit: cover; object-position: top; border: 1px solid var(--line); border-radius: .75rem; }
+  .side a, .side button { display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: 1rem; border-radius: .625rem;
+                          border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: .9375rem;
+                          font-weight: 500; text-decoration: none; }
+  .side button.ok { background: #166534; border-color: #166534; color: #fff; }
+  .side a:hover, .side button:hover { background: var(--raised); }
+  .side button.ok:hover { background: #14532d; }
+  .side button.del { color: var(--negative); border-color: #fecaca; }
+  .side button.del:hover { background: #fef2f2; }
+  .timer { font-variant-numeric: tabular-nums; }
+  #none, .warnbar { margin-top: 1.5rem; color: var(--muted); }
+  .warnbar { color: var(--negative); font-weight: 600; }
+  @media (max-width: 900px) { #status { display: none; } nav { margin-inline-start: auto; } }
+  @media (max-width: 720px) {
+    .brand small { display: none; }
+    .bk { grid-template-columns: 1fr; }
+    .side { justify-items: start; grid-auto-flow: column; justify-content: start; }
+    .bk dl { grid-template-columns: 6.5rem minmax(0, 1fr); }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="col bar">
+  <a class="brand" href="./">Safar<small>Abid Air enquiries</small></a>
+  <nav aria-label="Pages"><a href="./">Chat</a><a href="history">History</a><a href="bookings" aria-current="page">Bookings</a></nav>
+  <span id="status" class="mono"></span>
+  </div>
+</header>
+
+<main>
+  <div class="col">
+    <h1>Bookings</h1>
+    <p class="lead">Booking requests from the chat. Check the payment slip against your bank account, then verify or reject. Create the real booking on Abid Air after verifying</p>
+    <p class="warnbar" id="sample" hidden>The bank details are still the sample account. Set BANK_NAME, BANK_TITLE and BANK_ACCOUNT in .env before agents pay</p>
+    <div class="filters" role="group" aria-label="Show">
+      <button data-f="payment_submitted" aria-pressed="true">To verify</button>
+      <button data-f="awaiting_payment">Waiting for payment</button>
+      <button data-f="draft">Not checked by agent</button>
+      <button data-f="all">All</button>
+    </div>
+    <div id="list"></div>
+    <p id="none" hidden>No bookings here</p>
+  </div>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const pkr = n => 'PKR ' + Number(n).toLocaleString('en-PK');
+const when = iso => iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '-';
+const LABEL = { draft: 'Draft, not confirmed', awaiting_payment: 'Waiting for payment', payment_submitted: 'Slip uploaded, verify',
+  payment_verified: 'Verified', payment_rejected: 'Rejected', expired: 'Expired' };
+let all = [], filter = 'payment_submitted', timers = [];
+
+function draw() {
+  const list = $('#list'); list.replaceChildren(); timers.forEach(clearInterval); timers = [];
+  const rows = all.filter(b => filter === 'all' || b.status === filter);
+  for (const b of rows) {
+    const card = el('article', 'bk'), main = el('div'), side = el('div', 'side'), it = b.item;
+    const h = el('h2', '', b.id), st = el('span', 'state', LABEL[b.status] || b.status);
+    if (['expired', 'payment_rejected', 'draft'].includes(b.status)) st.classList.add('warn');
+    if (['payment_submitted', 'payment_verified'].includes(b.status)) st.classList.add('done');
+    h.append(st); main.append(h);
+    const dl = el('dl'), add = (k, v) => v && dl.append(el('dt', '', k), el('dd', '', v));
+    add('Agent', `${b.contact} · ${b.phone}`);
+    add('Trip', `${it.kind === 'package' ? it.days + '-day Umrah package' : 'Group flight'} · ${it.sector} · departs ${it.depart || '-'}`);
+    add('Airline', it.airline);
+    add('Room', b.room);
+    add('Passengers', `${b.passengers.join(', ')} (${b.adults} adult, ${b.children} child, ${b.infants} infant)`);
+    add('Total', pkr(b.total));
+    add('50% due', pkr(b.due_now));
+    add('Requested', when(b.created));
+    if (b.status === 'awaiting_payment' || b.status === 'draft') {
+      const t = el('dd', 'timer'), tick = () => { const ms = Math.max(0, new Date(b.expires_at) - Date.now());
+        t.textContent = ms ? `${new Date(ms).toISOString().slice(11, 19)} left to ${b.status === 'draft' ? 'confirm' : 'pay'} · ${when(b.expires_at)}`
+                           : 'Time is up · reload to update'; };
+      tick(); timers.push(setInterval(tick, 1000)); dl.append(el('dt', '', 'Deadline'), t);
+    } else add('Deadline', when(b.expires_at));
+    add('Reviewed', b.reviewed && when(b.reviewed));
+    main.append(dl);
+    if (b.slip_uploaded) {
+      const a = el('a'), img = el('img'); a.href = img.src = `bookings/${b.id}/slip`; a.target = '_blank';
+      img.alt = 'Payment slip for ' + b.id; a.style.padding = 0; a.append(img); side.append(a);
+    }
+    if (b.status !== 'draft') { const v = el('a', '', 'Voucher PDF'); v.href = `bookings/${b.id}/voucher`; v.target = '_blank'; side.append(v); }
+    const act = (label, cls, url, body, ask, method = 'POST') => {
+      const btn = el('button', cls, label);
+      btn.onclick = async () => {
+        if (ask && !confirm(ask)) return;
+        btn.disabled = true;
+        const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: method === 'POST' ? JSON.stringify(body || {}) : undefined });
+        if (r.ok) load(); else { btn.disabled = false; alert((await r.json()).detail || 'Could not save'); }
+      };
+      side.append(btn);
+    };
+    const draftLike = b.status === 'draft' || (b.status === 'expired' && !b.confirmed);
+    if (draftLike) act('Confirm booking', 'ok', `bookings/${b.id}/confirm`, null,
+      `Confirm ${b.id} for the agent? A new 2-hour window to pay 50% starts now.`);
+    if (b.confirmed && ['awaiting_payment', 'expired'].includes(b.status)) act('Mark payment received', 'ok', `bookings/${b.id}/review`, { ok: true },
+      `Mark ${b.id} as paid? Only do this if the 50% is in your bank account.`);
+    if (b.status === 'payment_submitted') {
+      for (const [label, ok] of [['Verify payment', true], ['Reject', false]]) {
+        const btn = el('button', ok ? 'ok' : '', label);
+        btn.onclick = async () => {
+          if (!ok && !confirm(`Reject the payment for ${b.id}? The agent can upload a new slip.`)) return;
+          btn.disabled = true;
+          const r = await fetch(`bookings/${b.id}/review`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ok }) });
+          if (r.ok) load(); else { btn.disabled = false; alert((await r.json()).detail || 'Could not save'); }
+        };
+        side.append(btn);
+      }
+    }
+    act('Delete', 'del', `bookings/${b.id}`, null,
+      `Delete ${b.id} for ${b.contact} permanently? Its payment slip is deleted too. This cannot be undone.`, 'DELETE');
+    card.append(main, side); list.append(card);
+  }
+  $('#none').hidden = rows.length > 0;
+}
+
+function load() {
+  fetch('bookings/data').then(r => r.json()).then(d => {
+    all = d.bookings; $('#sample').hidden = !d.bank.sample;
+    // open on the first list that has something in it, so a new booking is never hidden behind an empty filter
+    if (!all.some(b => filter === 'all' || b.status === filter)) {
+      filter = ['payment_submitted', 'awaiting_payment', 'draft'].find(s => all.some(b => b.status === s)) || 'all';
+      document.querySelectorAll('.filters button').forEach(x => x.setAttribute('aria-pressed', x.dataset.f === filter));
+    }
+    const n = s => all.filter(b => b.status === s).length;
+    $('#status').textContent = `${n('payment_submitted')} to verify · ${n('awaiting_payment')} waiting · ${all.length} total`;
+    draw();
+  }).catch(() => { $('#none').hidden = false; $('#none').textContent = 'Could not load the bookings'; });
+}
+document.querySelectorAll('.filters button').forEach(b => b.onclick = () => {
+  filter = b.dataset.f; document.querySelectorAll('.filters button').forEach(x => x.setAttribute('aria-pressed', x === b)); draw();
+});
+load();
+</script>
+</body>
+</html>

@@ -49,6 +49,24 @@ assert inventory.search_packages(max_price=220000)["showing"][0]["prices"]["shar
 assert inventory.search_packages(max_price=200000)["total_matches"] == 0
 assert inventory.search_packages(min_days=22)["total_matches"] == 0
 assert inventory.search_packages(origin="MUX")["total_matches"] == 0
+# hotel swap: same trip, other hotels; the difference is the other package's price minus this one's
+SWAP = {**PACKAGE, "id": "65fd12ab34cd56ef7890abce", "packageTotals": {"double": 300000, "quad": 250000, "shared": 230000},
+        "hotels": [{"name": "Swissotel Al Maqam or similar (100-M)", "location": {"city": "Makkah"}, "nights": 6}]}
+OTHER_TRIP = {**SWAP, "id": "65fd12ab34cd56ef7890abcf", "flights": [leg("LHE", "JED", "2026-12-20")]}
+real_fetch = inventory.fetch_all
+inventory.fetch_all = lambda path: [GROUP, CHEAP] if path == "group-ticketing" else [PACKAGE, SWAP, OTHER_TRIP]
+c = inventory.compare_hotels(PACKAGE["id"], "Swissotel")
+assert c["hotel_found"] and [r["id"] for r in c["showing"]] == [PACKAGE["id"], SWAP["id"]]  # other dates are not a swap
+assert c["showing"][0]["label"] == "Your package" and c["showing"][1]["label"] == "With Swissotel"
+assert c["showing"][1]["difference"] == {"double": 15000, "quad": 15000, "shared": 10000} and c["showing"][1]["from_difference"] == 10000
+none = inventory.compare_hotels(PACKAGE["id"], "Hilton Suites")
+assert none["hotel_found"] is False and {r["id"] for r in none["showing"]} == {PACKAGE["id"], SWAP["id"]}  # all options listed
+assert inventory.compare_hotels(PACKAGE["id"])["hotel_found"] is None
+assert inventory.compare_hotels("nope") == {"error": "package not found"}
+assert [r["label"] for r in agent.cards([c["showing"]])] == ["Your package", "With Swissotel"]
+assert c["showing"][1]["hotel_changes"] == ["Makkah: Mather al Jiwar (550-M) -> Swissotel Al Maqam or similar (100-M)"]
+assert c["showing"][0]["hotel_changes"] == []
+inventory.fetch_all = real_fetch
 assert inventory.search_packages(sort_by="hotel_distance")["showing"][0]["makkah_hotel_m"] == 550
 assert inventory.search_packages(max_hotel_distance_m=500)["total_matches"] == 0
 assert inventory.get_details("../bookings") == {"error": "invalid id"}
@@ -75,8 +93,9 @@ def fake_post(url, json=None, **kw):
 
 
 httpx.post = fake_post
-agent.log = lambda **row: None
-answer, calls, shown = agent.reply([{"role": "user", "content": "Multan se ticket?"}])
+real_log, agent.log = agent.log, lambda **row: None
+answer, calls, shown, booking = agent.reply([{"role": "user", "content": "Multan se ticket?"}])
+assert booking is None
 assert answer == "PKR 90,000" and calls == [{"tool": "search_flights", "args": {"origin": "MUX"}}]
 assert [r["id"] for r in shown] == [CHEAP["id"], GROUP["id"]]
 tool_msg = sent[1]["messages"][-1]
@@ -110,4 +129,150 @@ assert client.get("/speak?text=").status_code == 422
 info = client.get("/info").json()
 assert info["phone"] == "0300-0000000" and info["counts"] == {"flights": 2, "packages": 1}
 assert [f["id"] for f in info["featured"]] == [CHEAP["id"], PACKAGE["id"]]  # cheapest flight, cheapest package
+# History: every exchange is stored with its session id and time, and the page is closed to outsiders.
+import tempfile
+agent.log, agent.LOG = real_log, os.path.join(tempfile.mkdtemp(), "log.jsonl")
+sid = "123e4567-e89b-42d3-a456-426614174000"
+sent.clear()
+turns[0] = {"content": "hello"}
+assert client.post("/chat", json={"session": sid, "messages": [{"role": "user", "content": "salam"}]}).status_code == 200
+assert client.post("/chat", json={"session": "<script>", "messages": [{"role": "user", "content": "x"}]}).status_code == 422
+assert client.get("/history/data").status_code == 403 and client.get("/history").status_code == 403  # not this computer
+os.environ["ADMIN_PASSWORD"] = "test-only"
+assert client.get("/history/data").status_code == 401
+assert client.get("/history/data", auth=("x", "wrong")).status_code == 401
+data = client.get("/history/data", auth=("x", "test-only")).json()
+assert len(data) == 1 and data[0]["session"] == sid
+row = data[0]["rows"][0]
+assert row["question"] == "salam" and row["answer"] == "hello" and row["ts"][:2] == "20"
+assert "Chat history" in client.get("/history", auth=("x", "test-only")).text
+del os.environ["ADMIN_PASSWORD"]
+
+# Bookings: priced on the server from live data, tied to the chat's session, 2-hour window, slips checked.
+import time as _time
+from datetime import datetime, timedelta
+import bookings
+os.environ.pop("BANK_NAME", None)  # placeholders: the card and PDF must say "sample, do not pay"
+bookings.DB, bookings.UPLOADS = os.path.join(tempfile.mkdtemp(), "b.db"), tempfile.mkdtemp()
+bookings.inventory.get_details = lambda i: {"6a9174db6190d2c2cff3f950": GROUP, PACKAGE["id"]: PACKAGE}.get(i, {"error": "gone"})
+other = "999e4567-e89b-42d3-a456-426614174999"
+names = ["Ali Khan", "Sara Khan", "Baby Khan"]
+f = bookings.create(sid, GROUP["id"], "Ali Khan", "+923001234567", 2, names[:2] + ["Omar Khan"], children=1)
+assert f["total"] == 2 * 148000 + 130000 and f["due_now"] == 213000 and f["status"] == "draft"
+p = bookings.create(sid, PACKAGE["id"], "Ali Khan", "+92 300 1234567", 2, names, infants=1, room_type="quad")
+assert p["total"] == 2 * 235000 + 45000 and p["due_now"] == 257500
+for bad in (dict(adults=0, passenger_names=[]), dict(adults=1, passenger_names=["A", "B"]),
+            dict(adults=1, passenger_names=["علی خان"]), dict(adults=1, passenger_names=["Ali Khan"], phone="call me"),
+            dict(adults=1, passenger_names=["Ali Khan"], room_type="penthouse"), dict(adults=13, passenger_names=["Ali Khan"] * 13)):
+    args = dict(session=sid, item_id=PACKAGE["id"], contact_name="Ali Khan", phone="+923001234567", room_type="quad") | bad
+    try:
+        bookings.create(**args); raise AssertionError(f"accepted {bad}")
+    except bookings.BookingError:
+        pass
+try:
+    bookings.confirm(other, p["id"]); raise AssertionError("other chat confirmed a booking")
+except PermissionError:
+    pass
+c = bookings.confirm(sid, p["id"])
+window = datetime.fromisoformat(c["expires_at"]) - datetime.fromisoformat(c["confirmed"])
+assert c["status"] == "awaiting_payment" and window == timedelta(hours=2)
+assert bookings.bank()["sample"] and b"SAMPLE ACCOUNT" in bookings.pdf(c)
+assert client.get(f"/bookings/{p['id']}/pdf?session={sid}").content[:5] == b"%PDF-"
+assert client.get(f"/bookings/{p['id']}/pdf?session={other}").status_code == 403
+assert client.get(f"/bookings/{f['id']}/pdf?session={sid}").status_code == 409  # draft: not checked yet
+png = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "samples", "slips", "sample-mobile-transfer.png"), "rb").read()
+assert client.post(f"/bookings/{p['id']}/slip?session={other}", content=png).status_code == 403
+assert client.post(f"/bookings/{p['id']}/slip?session={sid}", content=b"hello").status_code == 409
+assert client.post(f"/bookings/{p['id']}/slip?session={sid}", content=b"\x89PNG" + b"0" * 5_000_001).status_code == 409
+up = client.post(f"/bookings/{p['id']}/slip?session={sid}", content=png).json()
+assert up["status"] == "payment_submitted" and up["slip_uploaded"] and "session" not in up and "slip" not in up
+# expiry: a confirmed booking past its deadline reads as expired and refuses a slip
+late = bookings.confirm(sid, f["id"])
+bookings._save(late, expires_at=(datetime.now(bookings.PKT) - timedelta(minutes=1)).isoformat())
+assert bookings.get(f["id"])["status"] == "expired"
+assert client.post(f"/bookings/{f['id']}/slip?session={sid}", content=png).status_code == 409
+# staff side: closed to outsiders, then review
+assert client.get("/bookings/data").status_code == 403 and client.get(f"/bookings/{p['id']}/slip").status_code == 403
+os.environ["ADMIN_PASSWORD"] = "test-only"
+assert client.get("/bookings/data", auth=("x", "wrong")).status_code == 401
+listed = client.get("/bookings/data", auth=("x", "test-only")).json()["bookings"]
+assert {b["id"] for b in listed} == {p["id"], f["id"]} and all("session" not in b for b in listed)
+assert client.get(f"/bookings/{p['id']}/slip", auth=("x", "test-only")).content == png
+r = client.post(f"/bookings/{p['id']}/review", json={"ok": True}, auth=("x", "test-only")).json()
+assert r["status"] == "payment_verified" and r["reviewed"]
+assert client.post(f"/bookings/{p['id']}/review", json={"ok": True}, auth=("x", "test-only")).status_code == 409
+# drafts get their own 2-hour deadline; an old one expires, the agent cannot confirm it, staff can
+d2 = bookings.create(sid, GROUP["id"], "Ali Khan", "+923001234567", 1, ["Ali Khan"])
+assert d2["expires_at"] and d2["status"] == "draft"
+bookings._save(d2, expires_at=(datetime.now(bookings.PKT) - timedelta(minutes=1)).isoformat())
+assert bookings.get(d2["id"])["status"] == "expired"
+try:
+    bookings.confirm(sid, d2["id"]); raise AssertionError("agent confirmed an expired draft")
+except bookings.BookingError:
+    pass
+assert client.post(f"/bookings/{d2['id']}/confirm").status_code == 401  # staff route needs the password
+s2 = client.post(f"/bookings/{d2['id']}/confirm", auth=("x", "test-only")).json()
+assert s2["status"] == "awaiting_payment" and s2["expires_at"] > datetime.now(bookings.PKT).isoformat() and "was" not in s2
+# staff can mark money seen in the bank as received without a slip, but cannot "verify" a draft
+assert client.post(f"/bookings/{d2['id']}/review", json={"ok": True}, auth=("x", "test-only")).json()["status"] == "payment_verified"
+d3 = bookings.create(sid, GROUP["id"], "Ali Khan", "+923001234567", 1, ["Ali Khan"])
+assert client.post(f"/bookings/{d3['id']}/review", json={"ok": True}, auth=("x", "test-only")).status_code == 409
+# coming back in a new chat: booking ID plus the same phone moves the booking to that chat; a wrong phone does not
+newsid = "777e4567-e89b-42d3-a456-426614174777"
+for bad in ("+923009999999", "", "123"):
+    try:
+        bookings.claim(newsid, d3["id"], bad); raise AssertionError(f"claimed with {bad!r}")
+    except bookings.BookingError:
+        pass
+assert bookings.claim(newsid, d3["id"].lower(), "0300 1234567")["session"] == newsid  # same last 10 digits
+assert client.get(f"/bookings/{d3['id']}?session={newsid}").status_code == 200
+assert client.get(f"/bookings/{d3['id']}?session={sid}").status_code == 403  # the old chat lost it
+# staff delete removes the booking and its slip file
+slip_file = bookings.slip_path(p["id"])
+assert os.path.exists(slip_file)
+assert client.delete(f"/bookings/{p['id']}").status_code == 401
+assert client.delete(f"/bookings/{p['id']}", auth=("x", "test-only")).json() == {"deleted": p["id"]}
+assert not os.path.exists(slip_file) and client.get(f"/bookings/{p['id']}/slip", auth=("x", "test-only")).status_code == 404
+assert client.delete(f"/bookings/{p['id']}", auth=("x", "test-only")).status_code == 404
+del os.environ["ADMIN_PASSWORD"]
+# the model's booking tool gets the page's session, never one it makes up
+sent.clear()
+turns[:] = [{"content": None, "tool_calls": [{"id": "1", "function": {"name": "create_booking", "arguments":
+             '{"item_id": "%s", "contact_name": "Ali Khan", "phone": "+923001234567", "adults": 1, "passenger_names": ["Ali Khan"], "children": null, "infants": null, "room_type": "shared"}' % PACKAGE["id"]}}]},
+            {"content": "**Draft** ready, correct?"}]
+body = client.post("/chat", json={"session": other, "messages": [{"role": "user", "content": "book it"}]}).json()
+assert body["booking"]["status"] == "draft" and body["booking"]["total"] == 220000 and body["bank"]["sample"]
+assert "Ask them to check" in sent[1]["messages"][-1]["content"]  # the model is told what a draft means
+assert "\"draft\"" not in sent[1]["messages"][-1]["content"]  # it sees plain words, not the code word
+assert bookings.get(body["booking"]["id"])["session"] == other
+assert "**Draft**" in body["reply"]  # bold markers pass through; the page draws them as bold
+# a reopened chat can read its own booking, and only its own
+st = client.get(f"/bookings/{body['booking']['id']}?session={other}").json()
+assert st["booking"]["status"] == "draft" and st["bank"]["sample"] and "session" not in st["booking"]
+assert client.get(f"/bookings/{body['booking']['id']}?session={sid}").status_code == 403
+assert client.get("/bookings/data").status_code == 403  # the staff list still needs the admin check
+# "yes" on the next turn: the booking ID reaches the model as a note read from the database, for this chat only
+bid = body["booking"]["id"]
+sent.clear()
+turns[:] = [{"content": "ok"}]
+talk = [{"role": "user", "content": "book it"}, {"role": "assistant", "content": "Correct?", "booking": bid}, {"role": "user", "content": "haan"}]
+client.post("/chat", json={"session": other, "messages": talk})
+assert any(bid in m["content"] and m["role"] == "system" for m in sent[0]["messages"][1:])
+sent.clear()
+client.post("/chat", json={"session": sid, "messages": talk})  # someone else's booking ID: no note
+assert not any(bid in (m["content"] or "") for m in sent[0]["messages"])
+talk[1]["booking"] = "SAF-<b>x"
+assert client.post("/chat", json={"session": other, "messages": talk}).status_code == 422
+inventory.fetch_all = lambda path: [GROUP, CHEAP] if path == "group-ticketing" else [PACKAGE, SWAP, OTHER_TRIP]
+# what the model is sent for a swap: ready-written price lines, so it does not misread raw numbers
+sent.clear()
+turns[:] = [{"content": None, "tool_calls": [{"id": "1", "function": {"name": "compare_hotels",
+             "arguments": '{"package_id": "%s", "hotel": "Swissotel"}' % PACKAGE["id"]}}]}, {"content": "ok"}]
+real_log2, agent.log = agent.log, lambda **row: None
+_, _, swap_cards, _ = agent.reply([{"role": "user", "content": "Swissotel chahiye"}])
+agent.log = real_log2
+tool_msg = sent[1]["messages"][-1]["content"]
+assert "PKR 235,000 -> PKR 250,000 (+PKR 15,000)" in tool_msg and '"difference"' not in tool_msg
+assert [c["label"] for c in swap_cards] == ["Your package", "With Swissotel"]
+inventory.fetch_all = real_fetch
 print("all checks passed")

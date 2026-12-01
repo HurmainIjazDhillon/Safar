@@ -8,7 +8,7 @@ Safar Assistant is an AI chat and voice assistant embedded in an airline ticketi
 
 ## 2. Background and problem
 
-The agency (owned by a friend of the author) buys airline tickets in advance and sells them with Umrah packages through its own portal. The portal's inventory is exposed through an API that resellers use to show the same listings on their own websites. Bookings made on any site arrive in the owner's back office, where he approves or rejects them.
+The agency buys airline tickets in advance and sells them with Umrah packages through its own portal. The portal's inventory is exposed through an API that resellers use to show the same listings on their own websites. Bookings made on any site arrive in the owner's back office, where he approves or rejects them.
 
 Working hypotheses, to be validated in the pilot:
 

@@ -1,0 +1,338 @@
+"""Safar booking requests: stored here, never sent to Abid Air (the API key is read-only).
+
+Flow: draft (2 hours to check the details) -> awaiting_payment (a fresh 2 hours to pay 50%) -> payment_submitted
+-> payment_verified / payment_rejected. A draft or awaiting_payment booking past its deadline reads as expired.
+Staff can confirm a draft for the agent and mark a payment received without a slip. Staff create the real Abid Air booking by hand.
+"""
+import json
+import math
+import os
+import re
+import secrets
+import sqlite3
+import time
+from datetime import datetime, timedelta, timezone
+
+import inventory
+
+# shortcut: SQLite file on this computer; move to Postgres before hosting (hosts wipe local files on deploy)
+DB = os.path.join(inventory.HERE, "bookings.db")
+UPLOADS = os.path.join(inventory.HERE, "uploads")
+WINDOW = timedelta(hours=2)
+PKT = timezone(timedelta(hours=5))
+ROOMS = ("shared", "quad", "triple", "double")
+NAME = re.compile(r"^[A-Za-z][A-Za-z .'-]{1,59}$")
+PHONE = re.compile(r"^\+?[0-9 -]{7,20}$")
+MAX_SLIP = 5_000_000
+IMAGE = {b"\x89PNG": "png", b"\xff\xd8\xff": "jpg", b"RIFF": "webp"}
+COLUMNS = ("id", "session", "created", "confirmed", "expires_at", "status", "item", "contact", "phone",
+           "adults", "children", "infants", "room", "passengers", "total", "due_now", "slip", "reviewed")
+
+
+class BookingError(Exception):
+    """A problem the customer can fix; the message is safe to show them."""
+
+
+def _db():
+    con = sqlite3.connect(DB)
+    con.execute(f"CREATE TABLE IF NOT EXISTS bookings ({', '.join(c + (' PRIMARY KEY' if c == 'id' else '') for c in COLUMNS)})")
+    return con
+
+
+def _now():
+    return datetime.now(PKT)
+
+
+def _row(r):
+    b = dict(zip(COLUMNS, r))
+    b["item"], b["passengers"] = json.loads(b["item"]), json.loads(b["passengers"])
+    if b["status"] == "draft" and not b["expires_at"]:  # drafts made before drafts had a deadline
+        b["expires_at"] = (datetime.fromisoformat(b["created"]) + WINDOW).isoformat(timespec="seconds")
+    if b["status"] in ("draft", "awaiting_payment") and _now().isoformat() > b["expires_at"]:
+        b["status"] = "expired"
+        b["was"] = "draft" if not b["confirmed"] else "awaiting_payment"
+    return b
+
+
+def _load(booking_id, session=None):
+    with _db() as con:
+        r = con.execute(f"SELECT {', '.join(COLUMNS)} FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+    if not r:
+        raise BookingError("No booking with that ID.")
+    b = _row(r)
+    # the session UUID is the customer's only key to their booking
+    if session is not None and not secrets.compare_digest(b["session"] or "", session):
+        raise PermissionError("This booking belongs to another chat.")
+    return b
+
+
+def _save(b, **changes):
+    b.update(changes)
+    with _db() as con:
+        sets = ", ".join(f"{k} = ?" for k in changes)
+        con.execute(f"UPDATE bookings SET {sets} WHERE id = ?",
+                    [json.dumps(v) if k in ("item", "passengers") else v for k, v in changes.items()] + [b["id"]])
+    return b
+
+
+def public(b):
+    """What the customer and the model may see: no session key, no file paths."""
+    return {k: v for k, v in b.items() if k not in ("session", "slip", "was")} | {"slip_uploaded": bool(b.get("slip"))}
+
+
+def create(session, item_id, contact_name, phone, adults, passenger_names, children=0, infants=0, room_type=None):
+    if not session:
+        raise BookingError("Open the chat page to make a booking.")
+    adults, children, infants = int(adults or 0), int(children or 0), int(infants or 0)
+    if not 1 <= adults <= 9 or not 0 <= children <= 9 or not 0 <= infants <= adults:
+        raise BookingError("Use 1 to 9 adults, up to 9 children, and no more infants than adults.")
+    names = [n.strip() for n in passenger_names or []]
+    if len(names) != adults + children + infants:
+        raise BookingError(f"Give one name for each of the {adults + children + infants} passengers.")
+    if not all(NAME.fullmatch(n) for n in names + [contact_name.strip()]):
+        raise BookingError("Write every name in English letters, as on the passport.")
+    if not PHONE.fullmatch(phone or ""):
+        raise BookingError("Give a phone number with digits only, for example +923001234567.")
+
+    item = inventory.get_details(item_id)  # live: price and seats as they are now
+    if "error" in item:
+        raise BookingError("This option is no longer available. Search again for another.")
+    if adults + children > item.get("availableSeats", 0):
+        raise BookingError(f"Only {item.get('availableSeats', 0)} seats are left on this option.")
+
+    if "packageTotals" in item:
+        t, room = item["packageTotals"], (room_type or "").lower()
+        if room not in ROOMS or not t.get(room):
+            raise BookingError("Choose a room type: shared, quad, triple or double.")
+        lines = [(f"Adult, {room} room", adults, t[room]), ("Child with bed", children, t.get("childWithBed")),
+                 ("Infant", infants, t.get("infant"))]
+        kind, sector = "package", item["name"]
+    else:
+        f, room = item["fares"], None
+        lines = [("Adult", adults, f["adult"]), ("Child", children, f.get("child")), ("Infant", infants, f.get("infant"))]
+        kind, sector = "flight", item["sector"]
+    lines = [(label, n, price) for label, n, price in lines if n]
+    if any(price is None for _, _, price in lines):
+        raise BookingError("This option has no price for that passenger type. Ask the sales team.")
+    total = sum(n * price for _, n, price in lines)
+
+    snapshot = {"id": item["id"], "kind": kind, "sector": sector, "airline": inventory._airline(item),
+                "days": item.get("days"), "depart": inventory._depart(item), "legs": inventory._legs(item),
+                "hotels": [f'{h["location"]["city"]}: {h["name"]}, {h["nights"]} nights' for h in item.get("hotels") or []],
+                "lines": lines}
+    b = {"id": "SAF-" + "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(6)),
+         "session": session, "created": _now().isoformat(timespec="seconds"), "confirmed": None,
+         "expires_at": (_now() + WINDOW).isoformat(timespec="seconds"),
+         "status": "draft", "item": snapshot, "contact": contact_name.strip(), "phone": phone.strip(),
+         "adults": adults, "children": children, "infants": infants, "room": room, "passengers": names,
+         "total": total, "due_now": math.ceil(total / 2), "slip": None, "reviewed": None}
+    with _db() as con:
+        con.execute(f"INSERT INTO bookings VALUES ({', '.join('?' * len(COLUMNS))})",
+                    [json.dumps(b[c]) if c in ("item", "passengers") else b[c] for c in COLUMNS])
+    return b
+
+
+def confirm(session, booking_id, staff=False):
+    """The agent confirms their own draft. Staff (session None, staff=True) may also revive an expired draft."""
+    b = _load(booking_id, None if staff else session)
+    if b["status"] == "expired" and b.get("was") == "draft" and not staff:
+        raise BookingError("This draft is more than 2 hours old. Ask to book again, or ask the sales team.")
+    if b["status"] not in ("draft", "expired") or (b["status"] == "expired" and b.get("was") != "draft"):
+        return b  # confirming twice is harmless
+    now = _now()
+    return _save(b, status="awaiting_payment", confirmed=now.isoformat(timespec="seconds"),
+                 expires_at=(now + WINDOW).isoformat(timespec="seconds"))
+
+
+def get(booking_id, session=None):
+    return _load(booking_id, session)
+
+
+def list_all():
+    with _db() as con:
+        rows = con.execute(f"SELECT {', '.join(COLUMNS)} FROM bookings ORDER BY created DESC").fetchall()
+    return [_row(r) for r in rows]
+
+
+def attach_slip(session, booking_id, data):
+    b = _load(booking_id, session)
+    if b["status"] == "expired":
+        raise BookingError("The 2-hour payment window has closed. Ask the assistant to book again.")
+    if b["status"] not in ("awaiting_payment", "payment_rejected"):
+        raise BookingError("This booking is not waiting for a payment slip.")
+    if not 0 < len(data) <= MAX_SLIP:
+        raise BookingError("Upload an image under 5 MB.")
+    ext = next((e for magic, e in IMAGE.items() if data.startswith(magic)), None)
+    if not ext or (ext == "webp" and data[8:12] != b"WEBP"):
+        raise BookingError("Upload a PNG, JPG or WebP screenshot.")
+    os.makedirs(UPLOADS, exist_ok=True)
+    name = f"{b['id']}-{int(time.time())}.{ext}"
+    with open(os.path.join(UPLOADS, name), "wb") as f:
+        f.write(data)
+    return _save(b, status="payment_submitted", slip=name)
+
+
+def claim(session, booking_id, phone):
+    """Reopen a booking in a new chat: the booking ID plus the phone number it was made with."""
+    digits = lambda s: re.sub(r"\D", "", s or "")[-10:]
+    try:
+        b = _load((booking_id or "").strip().upper())
+    except BookingError:
+        b = None
+    if not b or len(digits(phone)) < 10 or digits(phone) != digits(b["phone"]):
+        raise BookingError("That booking ID and phone number do not match.")
+    return _save(b, session=session) if session else b
+
+
+def delete(booking_id):
+    """Staff only. Removes the booking and its slip file; there is no undo."""
+    b = _load(booking_id)
+    if b["slip"]:
+        try:
+            os.remove(os.path.join(UPLOADS, b["slip"]))
+        except FileNotFoundError:
+            pass
+    with _db() as con:
+        con.execute("DELETE FROM bookings WHERE id = ?", (b["id"],))
+
+
+def slip_path(booking_id):
+    b = _load(booking_id)
+    return os.path.join(UPLOADS, b["slip"]) if b["slip"] else None
+
+
+def review(booking_id, ok):
+    b = _load(booking_id)
+    # staff may also mark money seen in the bank as received before any slip arrives
+    if b["status"] != "payment_submitted" and not (ok and b["status"] in ("awaiting_payment", "expired") and b["confirmed"]):
+        raise BookingError("Only a booking with an uploaded slip can be reviewed.")
+    return _save(b, status="payment_verified" if ok else "payment_rejected", reviewed=_now().isoformat(timespec="seconds"))
+
+
+def bank():
+    keys = {"name": "BANK_NAME", "title": "BANK_TITLE", "account": "BANK_ACCOUNT"}
+    d = {k: os.environ.get(v, "").strip() for k, v in keys.items()}
+    d["sample"] = not all(d.values()) or any("REPLACE" in v.upper() for v in d.values())
+    if d["sample"]:
+        d.update(name="Demo Bank (sample)", title="Abid Air International (sample)", account="PK00 DEMO 0000 0000 0000 0000")
+    return d
+
+
+def _when(iso):
+    return datetime.fromisoformat(iso).strftime("%d %b %Y, %I:%M %p") + " PKT" if iso else "-"
+
+
+class _Pdf:
+    """Text-only PDF with the built-in Helvetica fonts, written with the standard library.
+
+    shortcut: no images, no Urdu, simple word wrap; switch to a PDF library (fpdf2) if the voucher needs a logo
+    or Urdu text. fpdf2 could not be installed here because the package server kept timing out."""
+
+    W, H, M = 595, 842, 50  # A4 in points, margin
+
+    def __init__(self):
+        self.pages, self.ops, self.y = [], [], self.H - self.M
+
+    def _page(self):
+        self.pages.append(self.ops)
+        self.ops, self.y = [], self.H - self.M
+
+    def text(self, s, size=10, bold=False, x=None, color=(0, 0, 0), wrap=95, gap=4):
+        x = self.M if x is None else x
+        words, lines, line = str(s).split(), [], ""
+        for w in words:  # wrap by character count; Helvetica averages about half the font size per character
+            if line and len(line) + len(w) + 1 > wrap:
+                lines.append(line)
+                line = w
+            else:
+                line = f"{line} {w}".strip()
+        for ln in lines + [line]:
+            if self.y < self.M + size:
+                self._page()
+            safe = ln.encode("latin-1", "replace").decode("latin-1").replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+            r, g, b = (c / 255 for c in color)
+            self.ops.append(f"BT /F{2 if bold else 1} {size} Tf {r:.2f} {g:.2f} {b:.2f} rg {x} {self.y - size} Td ({safe}) Tj ET")
+            self.y -= size + gap
+        return self
+
+    def row(self, label, value):
+        top = self.y
+        self.text(label, color=(110, 110, 110))
+        self.y = top
+        self.text(value, x=self.M + 150, wrap=65)
+
+    def space(self, pts=8):
+        self.y -= pts
+
+    def output(self):
+        self._page()
+        objs = ["<< /Type /Catalog /Pages 2 0 R >>", None,
+                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"]
+        kids = []
+        for ops in self.pages:
+            stream = "\n".join(ops).encode("latin-1")
+            objs.append(f"<< /Length {len(stream)} >>\nstream\n".encode() + stream + b"\nendstream")
+            objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {self.W} {self.H}] "
+                        f"/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {len(objs)} 0 R >>")
+            kids.append(f"{len(objs)} 0 R")
+        objs[1] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>"
+        out, offsets = bytearray(b"%PDF-1.4\n"), []
+        for n, o in enumerate(objs, 1):
+            offsets.append(len(out))
+            out += f"{n} 0 obj\n".encode() + (o if isinstance(o, bytes) else o.encode("latin-1")) + b"\nendobj\n"
+        xref = len(out)
+        out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+        out += "".join(f"{o:010d} 00000 n \n" for o in offsets).encode()
+        out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+        return bytes(out)
+
+
+def pdf(b):
+    acct, it, doc = bank(), b["item"], _Pdf()
+    doc.text("Abid Air International", 20, bold=True)
+    doc.text("Booking request voucher", 13, color=(60, 60, 60))
+    doc.text("Issued by Safar Assistant. Seats are not held until the payment is verified. "
+             "The Abid Air sales team confirms the final price.", 9, color=(110, 110, 110), wrap=110)
+
+    def section(title):
+        doc.space(10)
+        doc.text(title, 12, bold=True)
+
+    section("Booking")
+    doc.row("Booking ID", b["id"])
+    doc.row("Status", b["status"].replace("_", " ").capitalize())
+    doc.row("Requested", _when(b["created"]))
+    doc.row("Pay 50% before", _when(b["expires_at"]))
+    section("Trip")
+    doc.row("Type", (f"Umrah package, {it['days']} days" if it.get("days") else "Umrah package")
+            if it["kind"] == "package" else "Group flight")
+    doc.row("Route", it["sector"])
+    doc.row("Airline", (it.get("airline") or "-").title())
+    doc.row("Departs", datetime.fromisoformat(it["depart"]).strftime("%d %b %Y") if it.get("depart") else "-")
+    for leg in it.get("legs") or []:
+        doc.row("Flight", leg)
+    for h in it.get("hotels") or []:
+        doc.row("Hotel", h)
+    if b["room"]:
+        doc.row("Room", b["room"].capitalize())
+    section("Passengers")
+    doc.row("Contact", f"{b['contact']}, {b['phone']}")
+    for n, name in enumerate(b["passengers"], 1):
+        doc.row(f"Passenger {n}", name)
+    section("Price (PKR)")
+    for label, n, price in it["lines"]:
+        doc.row(f"{label} x {n}", f"{n * price:,}  ({price:,} each)")
+    doc.row("Estimated total", f"{b['total']:,}")
+    doc.row("Pay now (50%)", f"{b['due_now']:,}")
+    section("Pay to")
+    if acct["sample"]:
+        doc.text("SAMPLE ACCOUNT - DO NOT PAY. Real bank details have not been set yet.", bold=True, color=(180, 40, 30))
+    doc.row("Bank", acct["name"])
+    doc.row("Account title", acct["title"])
+    doc.row("Account / IBAN", acct["account"])
+    doc.row("Transfer note", b["id"])
+    doc.space(10)
+    doc.text("After paying, upload the payment screenshot in the chat with this booking ID. "
+             "If 50% is not paid within 2 hours of confirming, this request expires.", 9, color=(110, 110, 110), wrap=110)
+    return doc.output()

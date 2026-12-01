@@ -15,7 +15,8 @@ or endpoint changes.
 | Text to speech | Microsoft Edge voices through the `edge-tts` library | Free, unofficial |
 | Page | One HTML file, no framework, no build step | Free |
 | Fonts | Plus Jakarta Sans, IBM Plex Mono, Noto Nastaliq Urdu (Google Fonts) | Free |
-| Storage | None. In-memory cache and one log file | Free |
+| Storage | In-memory inventory cache; `chat_log.jsonl` (one line per exchange); `bookings.db` (SQLite, stdlib) and `uploads/` for booking requests and payment slips | Free |
+| PDF | A small text-only PDF writer in `bookings.py` (standard library, built-in Helvetica) | Free |
 | Hosting | Not deployed. Runs on the developer's computer | Free |
 | Source control | Git, private GitHub repo `HurmainIjazDhillon/Safar` | Free |
 
@@ -55,6 +56,13 @@ No LangChain or LangGraph: the agent is a plain loop of at most five model turns
 | `GET /info` | Office phone and live item counts for the header | none |
 | `POST /chat` | Question in, answer + cards out | 15 a minute |
 | `GET /item/{id}` | Live details of one flight group or package | 30 a minute |
+| `GET /history` | Chat history page. Password (`ADMIN_PASSWORD`) or this computer only | none |
+| `GET /history/data` | Logged exchanges grouped by session ID, newest first. Same protection | none |
+| `GET /bookings/{id}/pdf?session=` | Booking voucher PDF for the chat that made it | 20 a minute |
+| `POST /bookings/{id}/slip?session=` | Payment screenshot upload (PNG, JPG or WebP, max 5 MB) | 5 a minute |
+| `GET /bookings`, `/bookings/data` | Staff page and its data. Same protection as History | none |
+| `GET /bookings/{id}/slip`, `/voucher` | Staff view of the slip and PDF | none |
+| `POST /bookings/{id}/review` | Staff verify (`{"ok": true}`) or reject a slip | none |
 | `POST /transcribe` | Audio in (max 3 MB), Urdu text out | 10 a minute |
 | `GET /speak?text=` | Text in (max 1,500 characters), streamed MP3 out | 10 a minute |
 
@@ -68,6 +76,8 @@ Limits are counted per IP address in memory and reset when the server restarts.
 | `GROQ_API_KEY` | Groq key, used for both the chat model and Whisper |
 | `GROQ_MODEL` | Chat model id. Default `openai/gpt-oss-120b` |
 | `OWNER_PHONE` | Office number for the header's call button |
+| `BANK_NAME`, `BANK_TITLE`, `BANK_ACCOUNT` | Account agents pay 50% into. While they say REPLACE, a sample account and "do not pay" are shown |
+| `ADMIN_PASSWORD` | Password for `/history`. If empty, the history opens only from the server's own computer |
 
 ## Inventory: Abid Air Partner API v1
 
@@ -85,7 +95,7 @@ Limits are counted per IP address in memory and reset when the server restarts.
 
 - Provider: Groq, `https://api.groq.com/openai/v1/chat/completions`
 - Model: `openai/gpt-oss-120b`, temperature 0, tool calling
-- Tools: `search_flights`, `search_packages`, `get_details`
+- Tools: `search_flights`, `search_packages`, `get_details`, `create_booking`, `confirm_booking`
 - Searches filter by origin, destination, dates, price, package length, airline and Makkah hotel distance,
   and sort by price, date or hotel distance in either direction
 - Each search returns the 6 best rows plus the total count, to save tokens
@@ -128,7 +138,7 @@ Limits are counted per IP address in memory and reset when the server restarts.
 
 | Missing | Planned |
 | --- | --- |
-| Database | SQLite, then Postgres, when history or more than one server process is needed |
+| Database | Bookings use SQLite already; move bookings and the chat log to Postgres before hosting |
 | Scheduler for inventory sync | Not needed while the 2-minute cache is enough |
 | Hosting | Railway or Render |
 | Embedding on the agency's site | An iframe of this page, or a small script that injects one |

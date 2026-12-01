@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Safar · Abid Air enquiries</title>
+<title>Safar · Abid Air Enquiries</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&family=Noto+Nastaliq+Urdu&display=swap" rel="stylesheet">
@@ -20,8 +20,11 @@
   }
   * { box-sizing: border-box; margin: 0; }
   /* One dial for size: every measure below is in rem, and the base grows with the window (16px to 20px). */
-  html { height: 100%; font-size: clamp(16px, 9px + .55vw, 20px); }
-  body { height: 100%; display: flex; flex-direction: column; background: var(--page); color: var(--text);
+  /* The base size follows the window width with no low ceiling, so a very wide or zoomed-out window gets
+     proportionally larger text and a wider column. The fixed 8px part keeps browser zoom working. */
+  html { height: 100%; font-size: clamp(16px, min(8px + .65vw, 1.8vh), 40px); }  /* vh: a short window must not overflow */
+  /* dvh keeps the question box above a phone browser's own toolbar */
+  body { height: 100%; height: 100dvh; display: flex; flex-direction: column; background: var(--page); color: var(--text);
          font: 400 1.0625rem/1.75rem var(--sans); -webkit-font-smoothing: antialiased; }
   /* Aurora backdrop: three soft light pools that drift slowly. Text never sits on a saturated colour. */
   body::before { content: ""; position: fixed; inset: -20%; z-index: -1; pointer-events: none;
@@ -37,26 +40,41 @@
   .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
   .ur { font-family: "Noto Nastaliq Urdu", serif; font-size: 1.3125rem; line-height: 2.2; letter-spacing: 0; }
 
-  header { display: flex; align-items: center; gap: .75rem; height: 4rem; padding-inline: 2rem;
-           border-bottom: 1px solid var(--line); flex: none; background: rgba(255, 255, 255, .72);
+  /* Top bar: brand and page links on the left, live status and the call button on the right.
+     Its contents line up with the page column below. */
+  header { flex: none; border-bottom: 1px solid var(--line); background: rgba(255, 255, 255, .78);
            -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
-  .brand { font-size: 1.3125rem; font-weight: 600; }
-  .brand + span { color: var(--muted); font-size: 1rem; }
-  #status { margin-inline-start: auto; color: var(--muted); font-size: .8125rem; }
-  #call { display: none; align-items: center; gap: .5rem; height: 2.75rem; padding-inline: 1rem; border-radius: .625rem;
-          border: 1px solid var(--line); background: var(--card); color: var(--text); text-decoration: none;
-          font-size: .9375rem; font-weight: 500; transition: background-color 150ms var(--ease); }
-  #call:hover { background: var(--raised); }
+  .bar { display: flex; align-items: center; gap: .5rem; min-height: 4rem; }
+  .brand { font-size: 1.3125rem; font-weight: 600; color: var(--text); text-decoration: none; white-space: nowrap; }
+  .brand small { margin-inline-start: .5rem; color: var(--muted); font-size: .9375rem; font-weight: 400; }
+  nav { display: flex; gap: .25rem; margin-inline-start: 1rem; }
+  nav a, #call { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding-inline: .875rem;
+                 border-radius: .625rem; color: var(--text-2); text-decoration: none; font-size: .9375rem;
+                 font-weight: 500; white-space: nowrap; transition: background-color 150ms var(--ease); }
+  nav a:hover, #call:hover { background: var(--raised); }
+  nav a[aria-current] { background: var(--raised); color: var(--text); }
+  #status { margin-inline-start: auto; color: var(--muted); font-size: .8125rem; white-space: nowrap;
+            overflow: hidden; text-overflow: ellipsis; }
+  #call { display: none; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  #newchat { min-height: 2.75rem; padding-inline: .875rem; border-radius: .625rem; border: 1px solid var(--line);
+             background: var(--card); font-size: .9375rem; font-weight: 500; white-space: nowrap; }
+  #newchat:hover { background: var(--raised); }
+  #newchat[hidden] { display: none; }
   #call svg { color: var(--muted); }
 
   main { flex: 1; overflow-y: auto; }
-  .col { width: 100%; max-width: 76rem; margin-inline: auto; padding-inline: 2rem; }
-  #log { display: flex; flex-direction: column; gap: 2rem; padding-block: 2.5rem; min-height: 100%; }
+  .col { width: 100%; max-width: 68rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 2rem); }
+  #log { display: flex; flex-direction: column; gap: 2rem; padding-block: 1.5rem; min-height: 100%; }
 
-  #empty { margin-block: auto; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr);
-           gap: 4rem; align-items: center; }
-  #empty h1 { font-size: clamp(2.25rem, 1.5rem + 2vw, 3.5rem); line-height: 1.08; font-weight: 500; letter-spacing: -.025em; }
-  #empty p { margin-top: 1.25rem; color: var(--text-2); font-size: 1.1875rem; line-height: 1.875rem; max-width: 34em; }
+  /* One column by default. The second column appears only when live cards have loaded, so a slow or failed
+     inventory call never leaves an empty half. */
+  #empty { margin-block: auto; display: grid; gap: 2.5rem; align-items: center; }
+  @media (min-width: 900px) {
+    #empty:has(#live:not([hidden])) { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 3.5rem; }
+  }
+  #empty h1 { font-size: clamp(2rem, 1.2rem + 2.4vw, 3.25rem); line-height: 1.1; font-weight: 500;
+              letter-spacing: -.025em; text-wrap: balance; max-width: 16em; }
+  #empty p { margin-top: 1.25rem; color: var(--text-2); font-size: 1.125rem; line-height: 1.75rem; max-width: 34em; }
   .chips { display: flex; flex-wrap: wrap; gap: .625rem; margin-top: 2rem; }
   .chips button { min-height: 3rem; padding: .25rem 1.25rem; border-radius: .75rem; border: 1px solid var(--line);
                   background: var(--card); text-align: start; font-size: 1rem; font-weight: 500;
@@ -65,14 +83,18 @@
   .chips .ur { font-size: 1.125rem; line-height: 2; font-weight: 400; }
   #live { display: grid; gap: 1rem; }
   #live[hidden] { display: none; }
+  #live .ticket > div { padding: 1rem 1.25rem; }  /* compact, so both fit beside the headline on a laptop */
+  #live .facts { margin-top: .375rem; }
+  #live .seats { margin-top: .25rem; }
   #live h2 { font-size: .9375rem; line-height: 1.25rem; font-weight: 500; color: var(--muted); }
 
   .msg { animation: rise 320ms var(--ease) both; scroll-margin-top: 1.5rem; }
-  .msg > p { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 48rem; }
+  .msg > p { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 44rem; }
   .msg.user { align-self: flex-end; max-width: min(80%, 44rem); padding: .75rem 1.25rem; border-radius: 1.125rem;
               background: var(--raised); }
   .msg.wait > p { color: var(--muted); animation: breathe 1.4s ease-in-out infinite; }
   .msg.error > p { color: var(--negative); }
+  .msg strong { font-weight: 600; color: var(--text); }
   .listen { display: inline-flex; align-items: center; gap: .5rem; height: 2.75rem; margin-top: .75rem; padding-inline: 1rem;
             border-radius: .625rem; border: 1px solid var(--line); background: var(--card); font-size: .9375rem;
             font-weight: 500; color: var(--text-2); transition: background-color 150ms var(--ease); }
@@ -82,7 +104,7 @@
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
   @keyframes breathe { 50% { opacity: .45; } }
 
-  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: 1rem; margin-top: 1.25rem;
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 1rem; margin-top: 1.25rem;
            align-items: start; }
   .ticket { background: var(--card); border: 1px solid var(--line); border-radius: 1.25rem;
             box-shadow: 0 1px 2px rgba(12, 74, 110, .06), 0 12px 32px rgba(14, 165, 233, .10); }
@@ -99,6 +121,34 @@
   .price small { display: block; margin-top: .125rem; font: 400 .875rem/1.25rem var(--sans); color: var(--muted); }
   .seats { margin-top: .5rem; color: var(--text-2); font-size: .9375rem; line-height: 1.25rem; }
   .seats.low { color: var(--warn); font-weight: 600; }
+  .hotels { margin-top: .5rem; padding: 0; list-style: none; color: var(--text-2); font-size: .9375rem; line-height: 1.375rem; }
+  .hotels li + li { margin-top: .125rem; }
+  .price small.diff { font-weight: 600; }
+  .price small.diff.up { color: var(--warn); }
+  .price small.diff.down { color: #166534; }
+  /* Booking card: same ticket shell, with a stub for the payment window */
+  .booking { max-width: 40rem; margin-top: 1.25rem; }
+  .booking h3 { font: 500 1.25rem/1.75rem var(--mono); }
+  .booking dl { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: .25rem 1rem; margin-top: .75rem;
+                font-size: .9375rem; line-height: 1.5rem; }
+  .booking dt { color: var(--muted); }
+  .booking dd { overflow-wrap: anywhere; }
+  .state { display: inline-block; margin-top: .5rem; padding: .125rem .625rem; border-radius: .5rem; font-size: .875rem;
+           font-weight: 600; background: var(--raised); color: var(--accent); }
+  .state.warn { background: #ffedd5; color: var(--warn); }
+  .state.done { background: #dcfce7; color: #166534; }
+  .timer { font: 500 1.5rem/2rem var(--mono); font-variant-numeric: tabular-nums; }
+  .timer.warn { color: var(--warn); }
+  .sample { color: var(--negative); font-weight: 600; }
+  .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+  .actions a, .actions label { display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: 1rem;
+                               border-radius: .625rem; border: 1px solid var(--line); background: var(--card); color: var(--text);
+                               font-size: .9375rem; font-weight: 500; text-decoration: none; cursor: pointer; }
+  .actions label.primary { background: var(--cta); border-color: var(--cta); color: var(--on-cta); }
+  .actions a:hover, .actions label:hover { background: var(--raised); }
+  .actions label.primary:hover { background: #f97316; }
+  .actions input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .actions :focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
   .more { margin-inline-start: auto; height: 2.75rem; padding-inline: 1rem; border-radius: .625rem; border: 1px solid var(--line); font-size: .9375rem;
           font-weight: 500; transition: background-color 150ms var(--ease); }
   .more:hover { background: var(--raised); }
@@ -111,7 +161,7 @@
   .detail li { list-style: none; color: var(--text-2); }
   .detail li b { font-weight: 500; color: var(--text); }
 
-  footer { flex: none; padding-block: .5rem 1.5rem; }
+  footer { flex: none; padding-block: .5rem max(1.25rem, env(safe-area-inset-bottom)); }
   #note { min-height: 1.5rem; margin-bottom: .375rem; color: var(--muted); font-size: .9375rem; line-height: 1.5rem; }
   form { display: flex; align-items: center; gap: .375rem; padding: .5rem; border-radius: 1.125rem; background: var(--card);
          border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(12, 74, 110, .06), 0 12px 32px rgba(14, 165, 233, .14); }
@@ -132,15 +182,19 @@
   form[data-mic="rec"] #mic { background: var(--negative); color: #fff;
                               box-shadow: 0 0 0 calc(var(--level, 0) * 10px) rgba(220, 38, 38, .22); }
 
-  @media (max-width: 900px) {
-    #empty { grid-template-columns: 1fr; gap: 2.5rem; }
-  }
+  /* the bar holds more once New chat appears, so the live count gives way earlier */
+  @media (max-width: 1100px) { #status { display: none; } nav { margin-inline-start: auto; } }
   @media (max-width: 640px) {
-    header, .col { padding-inline: 1rem; }
-    #status, .brand + span { display: none; }
-    #call { margin-inline-start: auto; }
+    /* two rows on a phone: brand and actions on top, page links below */
+    .bar { flex-wrap: wrap; row-gap: 0; padding-block: .25rem; }
+    nav { order: 3; flex-basis: 100%; margin-inline-start: 0 !important; }
+    #newchat { margin-inline-start: auto; }
+
+    #status, .brand small, #call span { display: none; }
+    nav { margin-inline-start: auto; }
+    #call { padding-inline: .75rem; }
     #log { padding-block: 1.5rem; }
-    .cards { grid-template-columns: 1fr; }
+    .chips button { flex: 1 1 100%; }
     .msg.user { max-width: 90%; }
     .route { font-size: 1.25rem; }
   }
@@ -149,9 +203,13 @@
 </head>
 <body>
 <header>
-  <span class="brand">Safar</span><span>Abid Air enquiries</span>
+  <div class="col bar">
+  <a class="brand" href="./">Safar<small>Abid Air enquiries</small></a>
+  <nav aria-label="Pages"><a href="./" aria-current="page">Chat</a><a href="history">History</a><a href="bookings">Bookings</a></nav>
   <span id="status" class="mono"></span>
-  <a id="call"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>Call the office</a>
+  <button id="newchat" type="button" hidden>New chat</button>
+  <a id="call" aria-label="Call the office"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span>Call the office</span></a>
+  </div>
 </header>
 
 <main>
@@ -189,7 +247,13 @@
 <script>
 const $ = s => document.querySelector(s);
 const log = $('#log'), form = $('#composer'), input = $('#q'), note = $('#note'), mic = $('#mic');
-const history = [];
+// The chat survives leaving the page (for example to open Bookings) and coming back: the session ID, the
+// history sent to the server and what was drawn are kept in this browser until New chat is pressed.
+const store = { get: k => { try { return JSON.parse(localStorage.getItem('safar.' + k)); } catch { return null; } },
+                set: (k, v) => { try { localStorage.setItem('safar.' + k, JSON.stringify(v)); } catch {} } };
+let session = store.get('session') || crypto.randomUUID();
+const history = store.get('history') || [], shown = store.get('shown') || [];
+const save = () => { store.set('session', session); store.set('history', history.slice(-20)); store.set('shown', shown.slice(-30)); };
 let busy = false;
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -199,8 +263,14 @@ const day = iso => iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numer
 const title = t => t.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
 const seats = n => n + (n === 1 ? ' seat left' : ' seats left');
 
+// **text** in a reply becomes bold. Built from text nodes, never innerHTML, so a reply cannot inject markup.
+function rich(p, text) {
+  text.split(/\*\*(.+?)\*\*/g).forEach((part, i) => p.append(i % 2 ? el('strong', '', part) : document.createTextNode(part)));
+  return p;
+}
+
 function say(role, text) {
-  const m = el('div', 'msg ' + role), p = el('p', isUrdu(text) ? 'ur' : '', text);
+  const m = el('div', 'msg ' + role), p = rich(el('p', isUrdu(text) ? 'ur' : ''), text);
   p.dir = 'auto'; m.append(p); log.append(m);
   m.scrollIntoView({ block: 'end' });
   return m;
@@ -208,6 +278,9 @@ function say(role, text) {
 
 function describe({ tool, args = {} }) {
   if (tool === 'get_details') return 'Checked live details';
+  if (tool === 'compare_hotels') return 'Compared hotels for this trip' + (args.hotel ? ' · ' + args.hotel : '');
+  const done = { create_booking: 'Made a booking draft', confirm_booking: 'Confirmed the booking', open_booking: 'Opened booking ' + (args.booking_id || '') }[tool];
+  if (done) return done;
   const bits = [tool === 'search_flights' ? 'Searched flights' : 'Searched Umrah packages'];
   if (args.origin || args.destination) bits.push((args.origin || 'any') + ' → ' + (args.destination || 'any'));
   if (args.date_from || args.date_to) bits.push((args.date_from || '…') + ' to ' + (args.date_to || '…'));
@@ -238,6 +311,14 @@ function ticket(it) {
   // low stock is said in words as well as colour
   const low = it.seats <= 5;
   top.append(el('p', 'seats' + (low ? ' low' : ''), (low ? 'Only ' : '') + seats(it.seats)));
+  if (it.hotels && 'difference' in it) {  // a hotel-swap option: list its hotels and the difference
+    const ul = el('ul', 'hotels');
+    it.hotels.forEach(h => ul.append(el('li', '', h)));
+    top.append(ul);
+    const d = it.from_difference;
+    if (it.label !== 'Your package') price.append(el('small', 'diff ' + (d > 0 ? 'up' : 'down'),
+      d === 0 ? 'Same price as your package' : `${d > 0 ? '+' : '−'}${pkr(Math.abs(d))} vs your package`));
+  }
   stub.append(price, more);
   card.append(top, stub);
   return card;
@@ -275,7 +356,7 @@ function listen(text) {
     const was = playing;
     if (was) { was.pause(); was.label.textContent = 'Listen'; playing = null; if (was.label === label) return; }
     // a plain audio URL, so the browser starts playing while the rest is still arriving
-    const a = playing = new Audio('speak?text=' + encodeURIComponent(text.slice(0, 1500)));
+    const a = playing = new Audio('speak?text=' + encodeURIComponent(text.replaceAll('**', '').slice(0, 1500)));
     a.label = label; label.textContent = 'Loading';
     a.onplaying = () => { label.textContent = 'Stop'; note.textContent = ''; };
     a.onended = reset;
@@ -285,32 +366,140 @@ function listen(text) {
   return b;
 }
 
+const LABEL = { draft: 'Waiting for you to check the details', awaiting_payment: 'Waiting for 50% payment',
+  payment_submitted: 'Confirmed · payment being verified', payment_verified: 'Confirmed · payment verified',
+  payment_rejected: 'Payment not accepted · upload a new slip', expired: 'Expired · payment window closed' };
+const left = iso => Math.max(0, new Date(iso) - Date.now());
+const clock = ms => [ms / 3600000, ms / 60000 % 60, ms / 1000 % 60].map(n => String(Math.floor(n)).padStart(2, '0')).join(':');
+
+// One card per booking: a later answer about the same booking removes the older card.
+function bookingCard(b, bank) {
+  const card = el('article', 'ticket booking'), top = el('div'), stub = el('div'), it = b.item;
+  card.dataset.booking = b.id;
+  const state = el('span', 'state', LABEL[b.status] || b.status);
+  if (b.status === 'expired' || b.status === 'payment_rejected') state.classList.add('warn');
+  if (b.status.startsWith('payment_s') || b.status === 'payment_verified') state.classList.add('done');
+  top.append(el('h3', '', b.id), state);
+  const dl = el('dl'), add = (k, v) => v && dl.append(el('dt', '', k), el('dd', '', v));
+  add('Trip', `${it.kind === 'package' ? `${it.days}-day Umrah package` : 'Group flight'} · ${it.sector.replaceAll('-', ' → ')}`);
+  add('Departs', `${day(it.depart)}${it.airline ? ' · ' + title(it.airline) : ''}`);
+  add('Room', b.room && b.room[0].toUpperCase() + b.room.slice(1));
+  add('Contact', `${b.contact} · ${b.phone}`);
+  add('Passengers', b.passengers.join(', '));
+  add('Total', pkr(b.total) + ' (estimate)');
+  add('Pay now (50%)', pkr(b.due_now));
+  top.append(dl);
+  card.append(top);
+  if (b.status === 'draft') {
+    // a draft has its own 2 hours to be checked and confirmed
+    stub.className = 'stub';
+    const t = el('div', 'timer mono');
+    const tick = () => { const ms = left(b.expires_at); t.textContent = ms ? clock(ms) + ' left to confirm' : 'Time to confirm has run out';
+                         t.classList.toggle('warn', ms < 15 * 60000); if (!ms) clearInterval(t.loop); };
+    tick(); t.loop = setInterval(tick, 1000);
+    stub.append(t, el('p', 'facts', 'Reply "yes" in the chat if these details are correct'));
+    card.append(stub);
+  } else {
+    stub.className = 'stub';
+    const box = el('div');
+    if (b.status === 'awaiting_payment' || b.status === 'payment_rejected') {
+      const t = el('div', 'timer mono');
+      const tick = () => { const ms = left(b.expires_at); t.textContent = ms ? clock(ms) + ' left to pay' : 'Payment window closed';
+                           t.classList.toggle('warn', ms < 15 * 60000); if (!ms) clearInterval(t.loop); };
+      tick(); t.loop = setInterval(tick, 1000);
+      box.append(t);
+      if (bank) {
+        const pay = el('dl'), row = (k, v) => pay.append(el('dt', '', k), el('dd', 'mono', v));
+        row('Bank', bank.name); row('Title', bank.title); row('Account', bank.account); row('Transfer note', b.id);
+        box.append(pay);
+        if (bank.sample) box.append(el('p', 'sample', 'Sample account. Do not pay until real bank details are set'));
+      }
+    }
+    const actions = el('div', 'actions'), pdf = el('a', '', 'Download PDF');
+    pdf.href = `bookings/${b.id}/pdf?session=${session}`;
+    actions.append(pdf);
+    if (b.status === 'awaiting_payment' || b.status === 'payment_rejected') {
+      const up = el('label', 'primary', 'Upload payment slip'), file = el('input');
+      file.type = 'file'; file.accept = 'image/png,image/jpeg,image/webp';
+      file.onchange = () => file.files[0] && sendSlip(b.id, file.files[0], card);
+      up.append(file); actions.append(up);
+    }
+    box.append(actions);
+    stub.append(box);
+    card.append(stub);
+  }
+  return card;
+}
+
+async function sendSlip(id, file, card) {
+  note.textContent = 'Uploading payment slip';
+  try {
+    const r = await fetch(`bookings/${id}/slip?session=${session}`, { method: 'POST', headers: { 'Content-Type': file.type }, body: file });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || 'Could not upload the slip');
+    note.textContent = '';
+    card.replaceWith(bookingCard(d, null));
+    const m = say('assistant', `Your booking ${id} is confirmed. Our team is verifying your payment and will contact you on ${d.phone}.`);
+    history.push({ role: 'assistant', content: m.textContent, booking: id });
+    shown.push({ role: 'assistant', text: m.textContent }); save();
+  } catch (e) { note.textContent = e.message; }
+}
+
+function answer(t) {
+  const m = say('assistant', t.text);
+  m.append(el('div', '', '')); m.lastChild.append(listen(t.text));
+  if (t.lookups?.length) m.append(el('div', 'meta mono', t.lookups.map(describe).join('  /  ')));
+  if (t.items?.length) { const grid = el('div', 'cards'); t.items.forEach(it => grid.append(ticket(it))); m.append(grid); }
+  if (t.booking) { document.querySelector(`[data-booking="${t.booking.id}"]`)?.remove(); m.append(bookingCard(t.booking, t.bank)); }
+  return m;
+}
+
+// Redraw a saved chat; booking cards are fetched again so a slip or a staff decision since then shows up.
+async function restore() {
+  if (!shown.length) return;
+  $('#empty')?.remove();
+  for (const t of shown) t.role === 'user' ? say('user', t.text) : t.booking || t.items || t.lookups ? answer(t) : say('assistant', t.text);
+  $('#newchat').hidden = false;
+  const ids = [...new Set(shown.filter(t => t.booking).map(t => t.booking.id))];
+  for (const id of ids) {
+    try {
+      const r = await fetch(`bookings/${id}?session=${session}`);
+      if (!r.ok) continue;
+      const d = await r.json(), old = document.querySelector(`[data-booking="${id}"]`);
+      old?.replaceWith(bookingCard(d.booking, d.bank));
+    } catch {}
+  }
+  log.lastElementChild?.scrollIntoView({ block: 'end' });
+}
+
 async function ask(text, spoken) {
   text = text.trim();
   if (busy || !text) return;
   busy = true; $('#send').disabled = true; note.textContent = '';
-  $('#empty')?.remove();
+  $('#empty')?.remove(); $('#newchat').hidden = false;
   say('user', text);
   history.push({ role: 'user', content: text });
   const wait = say('assistant wait', 'Checking live inventory');
   try {
-    const r = await fetch('chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history.slice(-10) }) });
+    const r = await fetch('chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session, messages: history.slice(-10) }) });
     const d = await r.json();
     if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Something went wrong. Please try again');
     wait.remove();
-    const m = say('assistant', d.reply), speaker = listen(d.reply);
-    m.append(el('div', '', '')); m.lastChild.append(speaker);
-    if (spoken) speaker.click();  // a spoken question gets a spoken answer
-    if (d.lookups.length) m.append(el('div', 'meta mono', d.lookups.map(describe).join('  /  ')));
-    if (d.items.length) { const grid = el('div', 'cards'); d.items.forEach(it => grid.append(ticket(it))); m.append(grid); }
+    const turn = { role: 'assistant', text: d.reply, lookups: d.lookups, items: d.items, booking: d.booking, bank: d.bank };
+    const m = answer(turn);
+    if (spoken) m.querySelector('.listen').click();  // a spoken question gets a spoken answer
     m.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    history.push({ role: 'assistant', content: d.reply.slice(0, 4000), cards: d.items.map(i => i.id) });
+    history.push({ role: 'assistant', content: d.reply.slice(0, 4000), cards: d.items.map(i => i.id), booking: d.booking?.id });
+    shown.push({ role: 'user', text }, turn); save();
   } catch (e) {
     wait.remove(); history.pop();
     say('assistant error', e.message === 'Failed to fetch' ? 'Could not reach the assistant. Check your connection and try again' : e.message);
   }
   busy = false; $('#send').disabled = false; input.focus();
 }
+
+$('#newchat').onclick = () => { ['session', 'history', 'shown'].forEach(k => store.set(k, null)); location.reload(); };
+restore();
 
 form.onsubmit = e => { e.preventDefault(); const t = input.value; input.value = ''; ask(t); };
 document.querySelectorAll('.chips button').forEach(b => b.onclick = () => ask(b.textContent));

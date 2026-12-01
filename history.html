@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat history · Safar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&family=Noto+Nastaliq+Urdu&display=swap" rel="stylesheet">
+<style>
+  :root {
+    /* design-system/safar-assistant/MASTER.md: sky blue + adventure orange, Aurora UI in light mode */
+    --page: #f0f9ff; --card: #ffffff; --raised: #e0f2fe;
+    --text: #0c4a6e; --text-2: #475569; --muted: #64748b;
+    --line: #bae6fd; --accent: #0284c7; --brand: #0ea5e9; --cta: #ea580c; --on-cta: #0f172a;
+    --warn: #c2410c; --negative: #dc2626;
+    --sans: "Plus Jakarta Sans", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+    --ease: cubic-bezier(.22, 1, .36, 1);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  /* One dial for size: every measure below is in rem, and the base grows with the window (16px to 20px). */
+  /* The base size follows the window width with no low ceiling, so a very wide or zoomed-out window gets
+     proportionally larger text and a wider column. The fixed 8px part keeps browser zoom working. */
+  html { height: 100%; font-size: clamp(16px, min(8px + .65vw, 1.8vh), 40px); }  /* vh: a short window must not overflow */
+  /* dvh keeps the question box above a phone browser's own toolbar */
+  body { height: 100%; height: 100dvh; display: flex; flex-direction: column; background: var(--page); color: var(--text);
+         font: 400 1.0625rem/1.75rem var(--sans); -webkit-font-smoothing: antialiased; }
+  /* Aurora backdrop: three soft light pools that drift slowly. Text never sits on a saturated colour. */
+  body::before { content: ""; position: fixed; inset: -20%; z-index: -1; pointer-events: none;
+    background: radial-gradient(40% 35% at 14% 22%, rgba(56, 189, 248, .38), transparent 70%),
+                radial-gradient(34% 30% at 86% 12%, rgba(14, 165, 233, .24), transparent 70%),
+                radial-gradient(42% 36% at 78% 92%, rgba(251, 146, 60, .22), transparent 70%);
+    animation: aurora 12s ease-in-out infinite alternate; }
+  @keyframes aurora { to { transform: translate3d(3%, -2%, 0) scale(1.06); } }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.5;
+        stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .ur { font-family: "Noto Nastaliq Urdu", serif; font-size: 1.3125rem; line-height: 2.2; letter-spacing: 0; }
+
+  /* Top bar: brand and page links on the left, live status and the call button on the right.
+     Its contents line up with the page column below. */
+  header { flex: none; border-bottom: 1px solid var(--line); background: rgba(255, 255, 255, .78);
+           -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  .bar { display: flex; align-items: center; gap: .5rem; min-height: 4rem; }
+  .brand { font-size: 1.3125rem; font-weight: 600; color: var(--text); text-decoration: none; }
+  .brand small { margin-inline-start: .5rem; color: var(--muted); font-size: .9375rem; font-weight: 400; }
+  nav { display: flex; gap: .25rem; margin-inline-start: 1rem; }
+  nav a, #call { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding-inline: .875rem;
+                 border-radius: .625rem; color: var(--text-2); text-decoration: none; font-size: .9375rem;
+                 font-weight: 500; white-space: nowrap; transition: background-color 150ms var(--ease); }
+  nav a:hover, #call:hover { background: var(--raised); }
+  nav a[aria-current] { background: var(--raised); color: var(--text); }
+  #status { margin-inline-start: auto; color: var(--muted); font-size: .8125rem; white-space: nowrap;
+            overflow: hidden; text-overflow: ellipsis; }
+  #call { display: none; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  #call svg { color: var(--muted); }
+
+  main { flex: 1; overflow-y: auto; padding-block: 2rem 3rem; }
+  .col { width: 100%; max-width: 68rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 2rem); }
+  h1 { font-size: clamp(1.75rem, 1.3rem + 1.4vw, 2.5rem); line-height: 1.15; font-weight: 500; letter-spacing: -.02em; }
+  .lead { margin-top: .5rem; color: var(--text-2); }
+  #find { display: block; width: 100%; max-width: 28rem; height: 3rem; margin-top: 1.5rem; padding-inline: 1rem;
+          border: 1px solid var(--line); border-radius: .75rem; background: var(--card); font: inherit; color: inherit; }
+  #find:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(14, 165, 233, .25); }
+  #list { display: grid; gap: .75rem; margin-top: 1.5rem; }
+  details { background: var(--card); border: 1px solid var(--line); border-radius: 1rem; }
+  summary { display: grid; grid-template-columns: 11rem 7rem minmax(0, 1fr) auto; gap: .25rem 1.25rem; align-items: baseline;
+            padding: 1rem 1.25rem; cursor: pointer; list-style: none; border-radius: 1rem; }
+  summary::-webkit-details-marker { display: none; }
+  summary:hover { background: var(--raised); }
+  .when { font-weight: 500; }
+  .sid, .count, .time { color: var(--muted); font-size: .875rem; }
+  .first { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+  .talk { padding: .5rem 1.25rem 1.25rem; border-top: 1px solid var(--line); }
+  .full { margin-top: .75rem; color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+  .turn { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: .25rem 1rem; padding-block: 1rem; }
+  .turn + .turn { border-top: 1px dashed #7dd3fc; }
+  .turn p { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .q { font-weight: 500; }
+  .a { margin-top: .5rem; color: var(--text-2); }
+  .tools { margin-top: .5rem; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; overflow-wrap: anywhere; }
+  .err { margin-top: .5rem; color: var(--negative); font-size: .875rem; overflow-wrap: anywhere; }
+  #none { margin-top: 2rem; color: var(--muted); }
+  @media (max-width: 900px) { #status { display: none; } nav { margin-inline-start: auto; } }
+  @media (max-width: 720px) {
+    .brand small { display: none; }
+    summary { grid-template-columns: 1fr auto; }
+    .first { grid-column: 1 / -1; }
+    .turn { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="col bar">
+  <a class="brand" href="./">Safar<small>Abid Air enquiries</small></a>
+  <nav aria-label="Pages"><a href="./">Chat</a><a href="history" aria-current="page">History</a><a href="bookings">Bookings</a></nav>
+  <span id="status" class="mono"></span>
+  </div>
+</header>
+
+<main>
+  <div class="col">
+    <h1>Chat history</h1>
+    <p class="lead">Every conversation, newest first. Open one to read it with times and the searches the assistant ran</p>
+    <label><span hidden>Search</span><input id="find" type="search" placeholder="Search questions, answers or a session ID" aria-label="Search the history"></label>
+    <div id="list"></div>
+    <p id="none" hidden>No conversations match</p>
+  </div>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const isUrdu = t => /[\u0600-\u06FF]/.test(t || '');
+const stamp = (ts, opts) => { const d = new Date((ts || '').replace(/([+-]\d\d)(\d\d)$/, '$1:$2')); return isNaN(d) ? (ts || 'Unknown time') : d.toLocaleString('en-GB', opts); };
+const line = (cls, text) => { const p = el('p', cls + (isUrdu(text) ? ' ur' : ''), text); p.dir = 'auto'; return p; };
+
+fetch('history/data').then(r => r.json()).then(sessions => {
+  $('#status').textContent = `${sessions.length} conversations · ${sessions.reduce((n, s) => n + s.rows.length, 0)} questions`;
+  for (const s of sessions) {
+    const box = el('details'), top = el('summary'), talk = el('div', 'talk'), first = s.rows[0];
+    top.append(el('span', 'when', stamp(first.ts, { dateStyle: 'medium', timeStyle: 'short' })),
+               el('span', 'sid mono', s.session ? s.session.slice(0, 8) : 'no ID'),
+               line('first', first.question), el('span', 'count', s.rows.length + (s.rows.length === 1 ? ' question' : ' questions')));
+    talk.append(el('p', 'full mono', s.session ? 'Session ' + s.session : 'Recorded before session IDs were added'));
+    for (const r of s.rows) {
+      const turn = el('div', 'turn'), body = el('div');
+      body.append(line('q', r.question));
+      if (r.answer) body.append(line('a', r.answer.replaceAll('**', '')));
+      if (r.error) body.append(el('p', 'err', 'Failed: ' + r.error));
+      for (const c of r.calls || []) body.append(el('p', 'tools mono', c.tool + ' ' + JSON.stringify(Object.fromEntries(Object.entries(c.args || {}).filter(e => e[1] != null))) + (c.error ? ' · failed' : '')));
+      turn.append(el('span', 'time mono', stamp(r.ts, { timeStyle: 'medium' })), body);
+      talk.append(turn);
+    }
+    box.dataset.text = JSON.stringify(s).toLowerCase();
+    box.append(top, talk);
+    $('#list').append(box);
+  }
+  $('#none').hidden = sessions.length > 0;
+  if (!sessions.length) $('#none').textContent = 'No conversations recorded yet';
+}).catch(() => { $('#none').hidden = false; $('#none').textContent = 'Could not load the history'; });
+
+$('#find').oninput = e => {
+  const q = e.target.value.trim().toLowerCase(); let shown = 0;
+  document.querySelectorAll('details').forEach(d => { d.hidden = !d.dataset.text.includes(q); shown += !d.hidden; });
+  $('#none').hidden = shown > 0;
+};
+</script>
+</body>
+</html>

@@ -6,7 +6,7 @@ import agent
 
 def ask(history, q):
     history.append({"role": "user", "content": q})
-    answer, calls, _ = agent.reply(history)
+    answer, calls, _, _ = agent.reply(history)
     history.append({"role": "assistant", "content": answer})
     for c in calls:
         print("   lookup:", c)

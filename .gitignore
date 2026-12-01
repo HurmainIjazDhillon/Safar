@@ -4,3 +4,6 @@ __pycache__/
 chat_log.jsonl
 key.txt
 .DS_Store
+bookings.db
+uploads/
+Safar-demo.mp4
