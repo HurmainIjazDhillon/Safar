@@ -5,7 +5,7 @@ travel agents with an Abid Air portal account. They type or speak in Urdu,
 Roman Urdu or English, and the assistant answers from Abid Air's live inventory API. It never calls a write endpoint on Abid Air: bookings made in the chat are **Safar booking requests**,
 stored locally, which staff turn into real Abid Air bookings after verifying the payment.
 
-Full requirements: [docs/PRD.md](docs/PRD.md). Every service, model and library: [docs/STACK.md](docs/STACK.md). API reference: `Abid-Air-Partner-API-v1.pdf`.
+Full requirements: [docs/PRD.md](docs/PRD.md). Every service, model and library: [docs/STACK.md](docs/STACK.md). API reference: `Abid-Air-Partner-API-v1.pdf` (confidential, kept out of git; ask Abid Air for a copy).
 
 **Keep this file current.** After any change that alters what works, what is broken or what comes next, update
 "Status" and "Next steps" below in the same commit.
