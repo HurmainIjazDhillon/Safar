@@ -132,6 +132,25 @@
   .booking dl { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: .25rem 1rem; margin-top: .75rem;
                 font-size: .9375rem; line-height: 1.5rem; }
   .booking dt { color: var(--muted); }
+  .pax { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .75rem; }
+  .pax h4 { font-size: .875rem; font-weight: 500; color: var(--muted); }
+  .pax-row { padding-block: .625rem; }
+  .pax-row + .pax-row { border-top: 1px dashed #bae6fd; }
+  .pax-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; }
+  .pax-ok { font-size: .8125rem; color: #166534; font-weight: 600; }
+  .pax-doc { margin-top: .25rem; font-size: .875rem; color: var(--text-2); overflow-wrap: anywhere; }
+  .pax-warn { margin-top: .25rem; font-size: .875rem; color: var(--warn); font-weight: 600; }
+  .pax-acts { margin-top: .5rem; }
+  .pax-acts button, .pax-save { display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: 1rem; border-radius: .625rem;
+                                border: 1px solid var(--line); background: var(--card); font-size: .9375rem; font-weight: 500; }
+  .pax-acts button:hover { background: var(--raised); }
+  .pax-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: .75rem; margin-top: .75rem; }
+  .pax-form[hidden] { display: none; }
+  .pax-form label { display: grid; gap: .25rem; font-size: .8125rem; color: var(--muted); }
+  .pax-form input { height: 2.75rem; padding-inline: .75rem; border: 1px solid var(--line); border-radius: .625rem; font: inherit;
+                    font-size: .9375rem; color: var(--text); background: var(--card); }
+  .pax-form input:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(14, 165, 233, .25); }
+  .pax-save { align-self: end; background: var(--accent); border-color: var(--accent); color: #fff; justify-content: center; }
   .booking dd { overflow-wrap: anywhere; }
   .state { display: inline-block; margin-top: .5rem; padding: .125rem .625rem; border-radius: .5rem; font-size: .875rem;
            font-weight: 600; background: var(--raised); color: var(--accent); }
@@ -302,7 +321,8 @@ function ticket(it) {
   if (it.label) top.append(el('p', 'tag', it.label));
   top.append(route, el('p', 'facts', isPackage
     ? `${it.days}-day Umrah package` + (it.airline ? ` · ${title(it.airline)}` : '') + ` · departs ${day(it.depart)}` + (it.makkah_hotel_m ? ` · Makkah hotel ${it.makkah_hotel_m} m from Haram` : '')
-    : `${title(it.airline || 'Group ticket')} · departs ${day(it.depart)}`));
+    : `${title(it.airline || 'Group ticket')} · ${it.returns ? 'return' : 'one way'} · departs ${day(it.depart)}`
+      + (it.returns ? ` · returns ${day(it.returns)}` : '')));
   const price = el('div', 'price', pkr(from));
   price.append(el('small', '', dear ? `per person, ${dear.room} room` : isPackage ? 'per person, from' : 'per adult'));
   const more = el('button', 'more', 'Details');
@@ -385,10 +405,9 @@ function bookingCard(b, bank) {
   add('Departs', `${day(it.depart)}${it.airline ? ' · ' + title(it.airline) : ''}`);
   add('Room', b.room && b.room[0].toUpperCase() + b.room.slice(1));
   add('Contact', `${b.contact} · ${b.phone}`);
-  add('Passengers', b.passengers.join(', '));
   add('Total', pkr(b.total) + ' (estimate)');
   add('Pay now (50%)', pkr(b.due_now));
-  top.append(dl);
+  top.append(dl, passengersBlock(b, bank));
   card.append(top);
   if (b.status === 'draft') {
     // a draft has its own 2 hours to be checked and confirmed
@@ -397,7 +416,9 @@ function bookingCard(b, bank) {
     const tick = () => { const ms = left(b.expires_at); t.textContent = ms ? clock(ms) + ' left to confirm' : 'Time to confirm has run out';
                          t.classList.toggle('warn', ms < 15 * 60000); if (!ms) clearInterval(t.loop); };
     tick(); t.loop = setInterval(tick, 1000);
-    stub.append(t, el('p', 'facts', 'Reply "yes" in the chat if these details are correct'));
+    const missing = (b.documents || []).filter(d => !d).length;
+    stub.append(t, el('p', 'facts', missing ? `Add ${missing === 1 ? 'the passport' : missing + ' passports'} above, then reply "yes" in the chat`
+                                           : 'Reply "yes" in the chat if these details are correct'));
     card.append(stub);
   } else {
     stub.className = 'stub';
@@ -429,6 +450,75 @@ function bookingCard(b, bank) {
     card.append(stub);
   }
   return card;
+}
+
+// Each passenger: passport details if added, otherwise Upload passport (photo or PDF) and Enter manually.
+function passengersBlock(b, bank) {
+  const wrap = el('div', 'pax'), editable = ['draft', 'awaiting_payment', 'payment_rejected'].includes(b.status);
+  wrap.append(el('h4', '', 'Passengers'));
+  b.passengers.forEach((name, i) => {
+    const d = (b.documents || [])[i], row = el('div', 'pax-row'), head = el('div', 'pax-head');
+    head.append(el('strong', '', name));
+    if (d) head.append(el('span', 'pax-ok', d.source === 'upload' ? 'Read from passport' : 'Entered manually'));
+    row.append(head);
+    if (d) {
+      row.append(el('p', 'pax-doc mono', `${d.passport} · ${d.nationality} · born ${d.dob} · expires ${d.expiry}`));
+      if (d.warning) row.append(el('p', 'pax-warn', 'Please check: ' + d.warning));
+    }
+    if (editable) {
+      const acts = el('div', 'actions pax-acts'), up = el('label', d ? '' : 'primary', d ? 'Replace passport' : 'Upload passport'), file = el('input');
+      file.type = 'file'; file.accept = 'image/png,image/jpeg,image/webp,application/pdf';
+      file.onchange = () => file.files[0] && sendPassport(b.id, i, file.files[0], wrap.closest('.booking'), bank);
+      up.append(file);
+      const manual = el('button', 'pax-manual', d ? 'Edit details' : 'Enter manually');
+      manual.type = 'button';
+      manual.onclick = () => { const f = row.querySelector('form') || row.appendChild(manualForm(b, i, d, name, bank)); f.hidden = !f.hidden; if (!f.hidden) f.querySelector('input').focus(); };
+      acts.append(up, manual);
+      row.append(acts);
+    }
+    wrap.append(row);
+  });
+  return wrap;
+}
+
+function manualForm(b, i, d, name, bank) {
+  const f = el('form', 'pax-form'), placeholder = /^Passenger \d+$/.test(name);  // no name yet: one must be typed
+  f.hidden = true;  // the Enter manually button toggles it open
+  const field = (label, key, type, value, ph) => {
+    const l = el('label', '', label), input = el('input');
+    input.name = key; input.type = type; input.required = key !== 'name' || placeholder; input.value = value || ''; if (ph) input.placeholder = ph;
+    l.append(input); f.append(l);
+  };
+  field('Name as on passport', 'name', 'text', d?.name || (placeholder ? '' : name), 'ALI KHAN');
+  field('Passport number', 'passport', 'text', d?.passport, 'AB1234567');
+  field('Nationality', 'nationality', 'text', d?.nationality || 'PAK');
+  field('Date of birth', 'dob', 'date', d?.dob);
+  field('Passport expiry', 'expiry', 'date', d?.expiry);
+  const save = el('button', 'pax-save', 'Save'); save.type = 'submit'; f.append(save);
+  f.onsubmit = async e => {
+    e.preventDefault();
+    save.disabled = true;
+    try {
+      const r = await fetch(`bookings/${b.id}/passenger/${i}?session=${session}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.fromEntries(new FormData(f))) });
+      const res = await r.json();
+      if (!r.ok) throw new Error(res.detail?.[0]?.msg || res.detail || 'Could not save');
+      f.closest('.booking').replaceWith(bookingCard(res.booking, res.bank));
+      note.textContent = '';
+    } catch (err) { note.textContent = err.message; save.disabled = false; }
+  };
+  return f;
+}
+
+async function sendPassport(id, i, file, card, bank) {
+  note.textContent = 'Reading the passport';
+  try {
+    const r = await fetch(`bookings/${id}/passport/${i}?session=${session}`, { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || 'Could not read the passport');
+    card.replaceWith(bookingCard(d.booking, d.bank || bank));
+    note.textContent = 'Passport read. Check the details on the card';
+  } catch (e) { note.textContent = e.message; }
 }
 
 async function sendSlip(id, file, card) {

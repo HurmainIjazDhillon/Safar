@@ -161,6 +161,42 @@ async def booking_slip(request: Request, booking_id: str = PathParam(pattern=BOO
     return bookings.public(b)
 
 
+@app.post("/bookings/{booking_id}/passport/{index}")
+async def booking_passport(request: Request, index: int, booking_id: str = PathParam(pattern=BOOKING_ID),
+                           session: str = SESSION):
+    """Passport photo or PDF for passenger `index` (from 0); the details are read from it on this computer."""
+    limit(request, 10)
+    data = await request.body()
+    b = await asyncio.to_thread(_booking_call, bookings.add_passport, session, booking_id, index, data)
+    return {"booking": bookings.public(b), "bank": bookings.bank()}
+
+
+class PassportIn(BaseModel):
+    passport: str = Field(max_length=20)
+    nationality: str = Field(max_length=40)
+    dob: str = Field(max_length=10)
+    expiry: str = Field(max_length=10)
+    name: str | None = Field(default=None, max_length=60)
+
+
+@app.post("/bookings/{booking_id}/passenger/{index}")
+def booking_passenger(body: PassportIn, request: Request, index: int, booking_id: str = PathParam(pattern=BOOKING_ID),
+                      session: str = SESSION):
+    """Passport details typed in by the agent instead of uploading."""
+    limit(request, 20)
+    b = _booking_call(bookings.set_passport, session, booking_id, index, body.passport, body.nationality,
+                      body.dob, body.expiry, body.name)
+    return {"booking": bookings.public(b), "bank": bookings.bank()}
+
+
+@app.get("/bookings/{booking_id}/passport/{index}", dependencies=[Depends(admin)])
+def booking_passport_file(index: int, booking_id: str = PathParam(pattern=BOOKING_ID)):
+    path = _booking_call(bookings.passport_path, booking_id, index)
+    if not path or not os.path.exists(path):
+        raise HTTPException(404, "No passport file for this passenger.")
+    return FileResponse(path)
+
+
 @app.get("/bookings", dependencies=[Depends(admin)])
 def bookings_page():
     return FileResponse(os.path.join(inventory.HERE, "bookings.html"), headers=FRESH)

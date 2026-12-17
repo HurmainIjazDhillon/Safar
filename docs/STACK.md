@@ -17,6 +17,7 @@ or endpoint changes.
 | Fonts | Plus Jakarta Sans, IBM Plex Mono, Noto Nastaliq Urdu (Google Fonts) | Free |
 | Storage | In-memory inventory cache; `chat_log.jsonl` (one line per exchange); `bookings.db` (SQLite, stdlib) and `uploads/` for booking requests and payment slips | Free |
 | PDF | A small text-only PDF writer in `bookings.py` (standard library, built-in Helvetica) | Free |
+| Passport reading | Apple Vision text recognition (`scripts/ocr.swift`, compiled with `swiftc`), then the passport's machine-readable zone and check digits in `passports.py`. macOS only, on this computer | Free |
 | Hosting | Not deployed. Runs on the developer's computer | Free |
 | Source control | Git, private GitHub repo `HurmainIjazDhillon/Safar` | Free |
 
@@ -59,6 +60,9 @@ No LangChain or LangGraph: the agent is a plain loop of at most five model turns
 | `GET /history` | Chat history page. Password (`ADMIN_PASSWORD`) or this computer only | none |
 | `GET /history/data` | Logged exchanges grouped by session ID, newest first. Same protection | none |
 | `GET /bookings/{id}/pdf?session=` | Booking voucher PDF for the chat that made it | 20 a minute |
+| `POST /bookings/{id}/passport/{n}?session=` | Passport photo or PDF for passenger n (max 10 MB); returns the details read | 10 a minute |
+| `POST /bookings/{id}/passenger/{n}?session=` | Passport details typed in instead | 20 a minute |
+| `GET /bookings/{id}/passport/{n}` | Staff view of a passport file. Same protection as History | none |
 | `POST /bookings/{id}/slip?session=` | Payment screenshot upload (PNG, JPG or WebP, max 5 MB) | 5 a minute |
 | `GET /bookings`, `/bookings/data` | Staff page and its data. Same protection as History | none |
 | `GET /bookings/{id}/slip`, `/voucher` | Staff view of the slip and PDF | none |

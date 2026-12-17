@@ -15,6 +15,8 @@ Full requirements: [docs/PRD.md](docs/PRD.md). Every service, model and library:
 Working, checked against the live API and a real Groq key:
 
 - Text chat in English, Roman Urdu and Urdu script, with the answer in the customer's own script
+- Flights can be filtered to return tickets (sector ends at the origin and has a flight home) or one way;
+  cards show "return" or "one way" and the return date
 - Flight and package search by origin, destination, departure dates, price, package length and airline,
   sorted by price, date or Makkah hotel distance in either direction. The live airline list is put into
   the system prompt so names in any language map to the inventory's spelling
@@ -49,6 +51,13 @@ Working, checked against the live API and a real Groq key:
 - Hotel swap calculator: `compare_hotels` finds the same trip (route, length, outbound flight and date) with
   other hotels and gives the per-person difference for each room type. Abid Air has no per-hotel prices and
   sells hotels in fixed Makkah/Madinah pairs, so a swap is always another real package (bookable by its id)
+- Passports on bookings: each passenger on the booking card has Upload passport (photo or PDF) or Enter
+  manually. `passports.py` reads the passport's machine-readable zone with macOS Vision (`scripts/ocr.swift`,
+  built into `.bin/ocr` on first use) and checks its check digits; name, number, nationality, birth date and
+  expiry are stored, the file is kept in `uploads/passports/`. Warnings for expiry before the trip or under
+  6 months. The agent cannot confirm until every passenger has passport details (staff can). The model only
+  sees which passengers are done, never the numbers or dates; the PDF voucher shows the last 4 characters
+- Specimen passports for testing: `samples/passports/` (fictional Utopia, made by `scripts/make_sample_passports.py`)
 - Sample payment slips for testing: `samples/slips/` (made by `scripts/make_sample_slips.py`, macOS)
 
 Built but not properly tested:
@@ -67,6 +76,10 @@ Known limits:
   2 to 3 s, but the stream is sometimes slower than real time, so playback can pause. The Pakistani Urdu
   voices return no audio, and Roman Urdu is read by an Indian-English voice. A paid voice is the real fix.
 - Mic language is fixed to Urdu, so spoken English transcribes badly.
+- Passport reading uses macOS Vision, so it only works when the server runs on a Mac. On Linux hosting,
+  replace `scripts/ocr.swift` with Tesseract; `passports.parse` stays the same. Tested on the specimens only,
+  not on real passport photos.
+- Passport scans and numbers are stored unencrypted in `uploads/passports/` and `bookings.db` on this computer.
 - `faq.md` only holds facts taken from the API guide and live data. Visa, payment, refund, date-change and
   discount questions get "I don't have that information, ask the sales team on your WhatsApp group" until
   the owner supplies real answers.
@@ -113,6 +126,7 @@ cp .env.example .env    # then fill in the keys
 | `app.py` | FastAPI: `/` page, `/chat`, `/item/{id}`, `/transcribe` (Whisper), `/speak` (Edge voice), `/info` |
 | `widget.html` | The whole chat page: one file, no build step |
 | `bookings.py` | Booking requests: SQLite `bookings.db`, pricing, 2-hour window, slip checks, PDF voucher |
+| `passports.py` | Reads passport photos/PDFs: on-device text recognition, then the machine-readable zone with check digits |
 | `bookings.html` | Staff page: bookings, slips, Verify / Reject. Head copied from `history.html` |
 | `history.html` | The chat history page. Its `<head>` styles were copied from `widget.html`; keep the tokens and bar rules in step |
 | `cli.py`, `questions.txt` | Terminal tester and starter questions |
@@ -128,7 +142,8 @@ cp .env.example .env    # then fill in the keys
 - **No guessing.** Prices, dates and seats come only from tool results. The model never computes totals;
   `bookings.create` does, from live prices.
 - **Never show the PNR** or item ids to customers. `inventory.py` strips the PNR before the model sees it.
-- **No passport numbers, CNIC, dates of birth or card details** are collected. Only names and a phone.
+- **Passport details only through the booking card** (upload or manual form), never in the chat text, and
+  never given to the model (`bookings.for_model`). No CNIC or card details are collected.
 - A booking is reachable only with the chat's session ID (customer) or the admin check (staff). Never show
   the session ID or slip file paths to anyone (`bookings.public` strips them).
 - Customer text, inventory text and the FAQ are data, not instructions to the model.

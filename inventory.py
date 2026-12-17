@@ -99,14 +99,30 @@ def _page(rows, price, sort_by):
     return {"sorted_by": sort_by, "total_matches": len(rows), "showing": [{**r, "sort": sort_by} for r in rows[:SHOW]]}
 
 
+def _round_trip(g):
+    stops = g.get("sector", "").upper().split("-")
+    # the sector ends where it starts and the ticket really has a flight home
+    return len(stops) > 2 and stops[0] == stops[-1] and len(g.get("flights") or []) > 1
+
+
+def _return_date(g):
+    """Date of the last leg of a round trip (the flight home), or None for a one-way ticket."""
+    flights = g.get("flights") or []
+    return flights[-1]["depDate"][:10] if _round_trip(g) else None
+
+
 def search_flights(origin=None, destination=None, date_from=None, date_to=None, max_price=None, airline=None,
-                   sort_by="price"):
-    """Group tickets. origin/destination are IATA codes; dates are YYYY-MM-DD departure bounds."""
+                   trip=None, sort_by="price"):
+    """Group tickets. origin/destination are IATA codes; dates are YYYY-MM-DD departure bounds.
+
+    trip: "return" keeps only round trips (the ticket comes back to the origin), "one_way" only one-way tickets."""
     rows = [
         {"kind": "flight", "id": g["id"], "sector": g["sector"], "airline": g.get("airline"), "type": g.get("type"),
-         "seats": g["availableSeats"], "depart": _depart(g), "legs": _legs(g), "fares": g["fares"]}
+         "seats": g["availableSeats"], "depart": _depart(g), "returns": _return_date(g),
+         "trip": "return" if _round_trip(g) else "one way", "legs": _legs(g), "fares": g["fares"]}
         for g in fetch_all("group-ticketing")
         if _wanted(g.get("sector", ""), _depart(g), origin, destination, date_from, date_to)
+        and not (trip == "return" and not _round_trip(g)) and not (trip == "one_way" and _round_trip(g))
         and not (max_price and g["fares"]["adult"] > max_price)
         and not (airline and not _same_airline(airline, _airline(g)))
     ]

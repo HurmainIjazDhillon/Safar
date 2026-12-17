@@ -45,6 +45,9 @@ SCHEMAS = [
             "origin": _origin,
             "destination": {"type": ["string", "null"], "description": "IATA code of the destination, e.g. JED, MED, RUH"},
             "date_from": _date, "date_to": _date, "max_price": _num, "airline": _airline,
+            "trip": {"type": ["string", "null"], "enum": ["return", "one_way", None],
+                     "description": "return = round trip back to the origin (return, wapsi, aana jana, LHE-JED-LHE); "
+                                    "one_way = one way only (sirf jana, one way)"},
             "sort_by": {"type": ["string", "null"], "enum": _sorts}}}}},
     {"type": "function", "function": {
         "name": "search_packages",
@@ -72,7 +75,7 @@ SCHEMAS = [
         "name": "create_booking",
         "description": "Create a booking request (status draft) for one flight group or package id from a search. "
                        "The server prices it from live inventory and returns total and due_now (50%).",
-        "parameters": {"type": "object", "required": ["item_id", "contact_name", "phone", "adults", "passenger_names"],
+        "parameters": {"type": "object", "required": ["item_id", "contact_name", "phone", "adults"],
                        "properties": {
             "item_id": {"type": "string"},
             "contact_name": {"type": "string", "description": "The agent's name, English letters"},
@@ -80,8 +83,8 @@ SCHEMAS = [
             "adults": {"type": "integer"}, "children": {"type": ["integer", "null"]}, "infants": {"type": ["integer", "null"]},
             "room_type": {"type": ["string", "null"], "enum": ["shared", "quad", "triple", "double", None],
                           "description": "Packages only"},
-            "passenger_names": {"type": "array", "items": {"type": "string"},
-                                "description": "Every passenger, adults then children then infants, English letters as on passport"}}}}},
+            "passenger_names": {"type": ["array", "null"], "items": {"type": "string"},
+                                "description": "Only if the customer already gave them; otherwise leave out, names come from the passports"}}}}},
     {"type": "function", "function": {
         "name": "confirm_booking",
         "description": "Call only after the customer has said the draft details are correct. Starts the 2-hour "
@@ -140,6 +143,9 @@ Rules:
 - Today is {time.strftime("%Y-%m-%d")}. Convert months and dates the customer mentions into date_from/date_to.
 - Airlines in the inventory right now: {carriers}. When the customer names an airline in any language or
   spelling (PIA, Saudia, سعودی ایئرلائن, سلام ایئر, فلائی ناس), search with the matching name from this list.
+- Flights: when the customer asks for a return ticket (return, wapsi, aana jana, or a route like LHE-JED-LHE),
+  search with trip=return and give the outbound and return dates; one way (sirf jana) uses trip=one_way.
+  If no return ticket exists, say so and mention the one-way options.
 - Convert city names to IATA codes yourself before searching (Lahore=LHE, Multan=MUX, Jeddah=JED, Madinah=MED).
 - Search results are shown to the customer as cards under your reply, and "total_matches" may be larger than the
   rows you see. So answer in one to three sentences: how many match, the cheapest price, the dates. Do not list
@@ -151,10 +157,15 @@ Rules:
   name the hotels that are. Abid Air prices whole packages, not single hotels, so never invent a hotel's own
   price. To book the changed package, use that option's id.
 - Bookings: when the customer wants to book an option, ask only for what is still missing: their name, phone,
-  number of adults, children and infants, room type for a package (shared, quad, triple or double), and each
-  passenger's name in English letters as on the passport. Then call create_booking with the option's id.
-  Show the draft in one or two sentences (booking ID, total, 50% due) and ask if the details are correct; the
-  full details appear on a card. Only after a clear yes call confirm_booking. Then tell them: pay due_now
+  number of adults, children and infants, and room type for a package (shared, quad, triple or double). In the
+  same message tell them that after this, on the booking card, they can upload each passenger's passport (photo
+  or PDF) to fill in the details automatically, or enter them manually. Do not ask for passenger names; they
+  come from the passports. Then call create_booking with the option's id.
+  Show the draft in one or two sentences (booking ID, total, 50% due). Then ask for each passenger's passport:
+  they can upload a photo or PDF of the passport's photo page with the button on the card, or press Enter
+  manually there. Never ask for passport numbers or dates in the chat; if they type them, ask them to use the
+  card instead. Once passports shows every passenger added, ask if the details are correct; mention any
+  check note. Only after a clear yes call confirm_booking. Then tell them: pay due_now
   within 2 hours to the bank account on the card, write the booking ID in the transfer note, then upload
   the payment screenshot with the button on the card. After confirm_booking say the details are saved and
   payment is awaited; do not use the word confirmed, because the booking is confirmed only once the
@@ -167,7 +178,7 @@ Rules:
 - Describe a booking's state with status_meaning in plain words; never write the raw status such as payment_verified.
 - Once a booking exists in the conversation, do not add the "create a booking from your account" sentence.
   Always say the booking ID when you show or confirm a booking.
-- Never ask for passport numbers, CNIC, dates of birth, card numbers or passwords.
+- Never ask for CNIC, card numbers or passwords, and never ask for passport details in the chat text.
 - Never describe steps, buttons or screens of the Abid Air portal; you have not seen it.
 - For an enquiry with no booking in progress, when you point the customer to booking or more details, end with this sentence, once only, in the customer's own language
   and script. English: "{BOOK}" Roman Urdu: "Apne account se booking banayein ya Abid Air International ke
@@ -244,8 +255,8 @@ def reply(history, session=None):
                 if name in BOOKING_TOOLS:
                     # the session comes from the page, never from the model, so a booking stays with its chat
                     booking = BOOKING_TOOLS[name](session, **call["args"])
-                    result = {k: v for k, v in bookings.public(booking).items() if k != "item"} | {
-                        "route": booking["item"]["sector"], "status": PLAIN.get(booking["status"], booking["status"]),
+                    result = bookings.for_model(booking) | {
+                        "status": PLAIN.get(booking["status"], booking["status"]),
                         "status_meaning": MEANING.get(booking["status"], "")}
                 else:
                     result = TOOLS[name](**call["args"])

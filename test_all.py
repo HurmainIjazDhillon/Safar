@@ -35,6 +35,11 @@ assert inventory.search_flights(sort_by="price_desc")["showing"][0]["id"] == GRO
 assert inventory.search_flights(sort_by="date")["showing"][0]["id"] == CHEAP["id"]
 assert inventory.search_flights(sort_by="date_desc")["showing"][0]["id"] == GROUP["id"]
 assert inventory.search_flights(sort_by="nonsense")["showing"][0]["id"] == CHEAP["id"]
+# return vs one way: GROUP is MUX-JED-MUX with a flight home, CHEAP is one way
+rt = inventory.search_flights(trip="return")
+assert [r["id"] for r in rt["showing"]] == [GROUP["id"]] and rt["showing"][0]["returns"] == "2027-01-18"
+ow = inventory.search_flights(trip="one_way")
+assert [r["id"] for r in ow["showing"]] == [CHEAP["id"]] and ow["showing"][0]["returns"] is None
 assert inventory.search_flights(airline="saudi airline")["total_matches"] == 2
 assert inventory.search_flights(airline="Saudi")["total_matches"] == 2
 assert inventory.search_flights(airline="FLYNAS")["total_matches"] == 0
@@ -149,6 +154,7 @@ assert "Chat history" in client.get("/history", auth=("x", "test-only")).text
 del os.environ["ADMIN_PASSWORD"]
 
 # Bookings: priced on the server from live data, tied to the chat's session, 2-hour window, slips checked.
+import json
 import time as _time
 from datetime import datetime, timedelta
 import bookings
@@ -169,6 +175,45 @@ for bad in (dict(adults=0, passenger_names=[]), dict(adults=1, passenger_names=[
         bookings.create(**args); raise AssertionError(f"accepted {bad}")
     except bookings.BookingError:
         pass
+# no names given: placeholders until passports come in; a placeholder must get a real name
+ph = bookings.create(sid, GROUP["id"], "Ali Khan", "+923001234567", 2)
+assert ph["passengers"] == ["Passenger 1", "Passenger 2"] and ph["documents"] == [None, None]
+try:
+    bookings.set_passport(sid, ph["id"], 0, "AB1234567", "PAK", "1990-05-15", "2032-05-31"); raise AssertionError("kept placeholder name")
+except bookings.BookingError:
+    pass
+assert bookings.set_passport(sid, ph["id"], 0, "AB1234567", "PAK", "1990-05-15", "2032-05-31", name="Ali Khan")["passengers"][0] == "Ali Khan"
+bookings.delete(ph["id"])
+# passports: the agent cannot confirm until every passenger has them; typed in or read from a photo/PDF
+try:
+    bookings.confirm(sid, p["id"]); raise AssertionError("confirmed without passports")
+except bookings.BookingError as e:
+    assert "Ali Khan, Sara Khan, Baby Khan" in str(e)
+def fill(b, sess=sid):
+    for i in range(len(b["passengers"])):
+        bookings.set_passport(sess, b["id"], i, "AB12345" + str(i), "PAK", "1990-05-15", "2032-05-31")
+for bad in (dict(passport="12"), dict(dob="2999-01-01"), dict(expiry="2020-01-01"), dict(dob="15/05/1990"), dict(nationality="1")):
+    args = dict(passport="AB1234567", nationality="PAK", dob="1990-05-15", expiry="2032-05-31") | bad
+    try:
+        bookings.set_passport(sid, p["id"], 0, **args); raise AssertionError(f"accepted {bad}")
+    except bookings.BookingError:
+        pass
+here = os.path.dirname(os.path.abspath(__file__))
+pp = client.post(f"/bookings/{p['id']}/passport/0?session={sid}", content=open(os.path.join(here, "samples/passports/specimen-passport-ali.pdf"), "rb").read()).json()
+d0 = pp["booking"]["documents"][0]
+assert (d0["passport"], d0["nationality"], d0["dob"], d0["expiry"], d0["source"], d0["has_file"]) == ("AB1234567", "UTO", "1990-05-15", "2032-05-31", "upload", True)
+assert "file" not in d0 and pp["booking"]["passengers"][0] == "Ali Khan"
+assert client.post(f"/bookings/{p['id']}/passport/1?session={sid}", content=open(os.path.join(here, "samples/slips/sample-ibft-receipt.png"), "rb").read()).status_code == 409  # not a passport
+assert client.post(f"/bookings/{p['id']}/passport/1?session={sid}", content=b"hello").status_code == 409
+assert client.post(f"/bookings/{p['id']}/passport/1?session={other}", content=b"%PDF").status_code == 403
+assert client.post(f"/bookings/{p['id']}/passport/7?session={sid}", content=b"%PDF").status_code == 409
+r = client.post(f"/bookings/{p['id']}/passenger/1?session={sid}", json={"passport": "ab 765 4321", "nationality": "pak", "dob": "1993-08-22", "expiry": "2027-01-01"}).json()
+assert r["booking"]["documents"][1]["passport"] == "AB7654321" and r["booking"]["documents"][1]["warning"] == "passport has less than 6 months left at departure"
+bookings.set_passport(sid, p["id"], 2, "AB0000001", "PAK", "2025-01-01", "2032-01-01")
+model_view = json.dumps(bookings.for_model(bookings.get(p["id"])))
+assert "AB1234567" not in model_view and "1990-05-15" not in model_view and '"added": true' in model_view
+fill(f)
+assert b"****4567" in bookings.pdf(bookings.get(p["id"])) and b"AB1234567" not in bookings.pdf(bookings.get(p["id"]))
 try:
     bookings.confirm(other, p["id"]); raise AssertionError("other chat confirmed a booking")
 except PermissionError:
@@ -203,6 +248,7 @@ assert r["status"] == "payment_verified" and r["reviewed"]
 assert client.post(f"/bookings/{p['id']}/review", json={"ok": True}, auth=("x", "test-only")).status_code == 409
 # drafts get their own 2-hour deadline; an old one expires, the agent cannot confirm it, staff can
 d2 = bookings.create(sid, GROUP["id"], "Ali Khan", "+923001234567", 1, ["Ali Khan"])
+fill(d2)
 assert d2["expires_at"] and d2["status"] == "draft"
 bookings._save(d2, expires_at=(datetime.now(bookings.PKT) - timedelta(minutes=1)).isoformat())
 assert bookings.get(d2["id"])["status"] == "expired"

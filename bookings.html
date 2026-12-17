@@ -88,6 +88,8 @@
   .side button.del { color: var(--negative); border-color: #fecaca; }
   .side button.del:hover { background: #fef2f2; }
   .timer { font-variant-numeric: tabular-nums; }
+  .nopass { color: var(--warn); font-weight: 600; }
+  .passlink { color: var(--accent); font-weight: 500; }
   #none, .warnbar { margin-top: 1.5rem; color: var(--muted); }
   .warnbar { color: var(--negative); font-weight: 600; }
   @media (max-width: 900px) { #status { display: none; } nav { margin-inline-start: auto; } }
@@ -149,6 +151,16 @@ function draw() {
     add('Airline', it.airline);
     add('Room', b.room);
     add('Passengers', `${b.passengers.join(', ')} (${b.adults} adult, ${b.children} child, ${b.infants} infant)`);
+    b.passengers.forEach((name, i) => {
+      const d = (b.documents || [])[i], dd = el('dd');
+      if (!d) dd.append(el('span', 'nopass', 'Passport not added'));
+      else {
+        dd.append(`${d.passport} · ${d.nationality} · born ${d.dob} · expires ${d.expiry} · ${d.source === 'upload' ? 'read from passport' : 'typed in'}`);
+        if (d.warning) dd.append(el('span', 'nopass', ' · ' + d.warning));
+        if (d.has_file) { const a = el('a', 'passlink', 'View passport'); a.href = `bookings/${b.id}/passport/${i}`; a.target = '_blank'; dd.append(' · ', a); }
+      }
+      dl.append(el('dt', '', name), dd);
+    });
     add('Total', pkr(b.total));
     add('50% due', pkr(b.due_now));
     add('Requested', when(b.created));
